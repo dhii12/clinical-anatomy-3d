@@ -14,7 +14,9 @@ import {
 import { ALL_MODULES, getModuleById } from './data';
 import {
   AnatomyLandmark,
+  LanguageMode,
   ModuleId,
+  resolveText,
   ScenarioPreset,
   StateCallout,
 } from './types';
@@ -38,12 +40,19 @@ function getInitialModuleId(): ModuleId {
   return match ? match.id : 'icc';
 }
 
+function getInitialLanguageMode(): LanguageMode {
+  if (typeof window === 'undefined') return 'plain';
+  const stored = window.localStorage.getItem('nursing-atlas-lang');
+  return stored === 'clinical' ? 'clinical' : 'plain';
+}
+
 export function App() {
   const initialModule = useMemo(() => {
     const id = getInitialModuleId();
     return getModuleById(id) ?? ALL_MODULES[0];
   }, []);
 
+  const [languageMode, setLanguageMode] = useState<LanguageMode>(getInitialLanguageMode);
   const [activeModuleId, setActiveModuleId] = useState<ModuleId>(initialModule.id);
   const [activePlateId, setActivePlateId] = useState<string>(initialModule.plates[0].id);
   const [activeTab, setActiveTab] = useState<StudyTab>('overview');
@@ -236,6 +245,13 @@ export function App() {
     });
   };
 
+  const handleChangeLanguageMode = (mode: LanguageMode) => {
+    setLanguageMode(mode);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('nursing-atlas-lang', mode);
+    }
+  };
+
   const handleAnswerQuiz = (questionId: string, optionIndex: number) => {
     setQuizAnswers((prev) => ({ ...prev, [questionId]: optionIndex }));
   };
@@ -303,7 +319,9 @@ export function App() {
                   <span className={isActive ? 'text-[#0f766e]' : 'text-[#64748b]'}>
                     {MODULE_ICONS[mod.id]}
                   </span>
-                  <span className="text-xs font-semibold truncate">{mod.shortName}</span>
+                  <span className="text-xs font-semibold truncate">
+                    {resolveText(mod.shortName, languageMode)}
+                  </span>
                 </div>
                 {modAnswered > 0 ? (
                   <span
@@ -323,7 +341,7 @@ export function App() {
                 )}
               </div>
               <div className="text-[11px] text-[#64748b] mt-1 pl-6 truncate">
-                {mod.anatomicalRegion}
+                {resolveText(mod.anatomicalRegion, languageMode)}
               </div>
             </button>
           );
@@ -379,10 +397,10 @@ export function App() {
           </button>
           <div className="min-w-0">
             <div className="text-xs font-bold text-[#0f172a] truncate">
-              {activeModule.shortName}
+              {resolveText(activeModule.shortName, languageMode)}
             </div>
             <div className="text-[10px] text-[#64748b] truncate">
-              {activeModule.anatomicalRegion}
+              {resolveText(activeModule.anatomicalRegion, languageMode)}
             </div>
           </div>
         </div>
@@ -414,6 +432,7 @@ export function App() {
         <section className="h-[52vh] lg:h-full lg:flex-[1.35] min-w-0 min-h-0">
           <VisualMediaViewport
             module={activeModule}
+            languageMode={languageMode}
             activePlateId={activePlateId}
             onChangePlate={handleChangePlate}
             selectedLandmarkId={selectedLandmarkId}
@@ -435,6 +454,8 @@ export function App() {
         <section className="flex-1 lg:flex-[1] min-w-0 min-h-0 h-full overflow-hidden">
           <ClinicalPanel
             module={activeModule}
+            languageMode={languageMode}
+            onChangeLanguageMode={handleChangeLanguageMode}
             activeTab={activeTab}
             onChangeTab={setActiveTab}
             selectedLandmarkId={selectedLandmarkId}
@@ -452,6 +473,7 @@ export function App() {
 
       <QuickCompareModal
         open={compareOpen}
+        languageMode={languageMode}
         onClose={() => setCompareOpen(false)}
         onJumpToModule={handleSelectModule}
       />

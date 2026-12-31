@@ -20,6 +20,8 @@ import {
   AnatomyLandmark,
   CalloutTone,
   ClinicalModule,
+  LanguageMode,
+  resolveText,
   ScenarioPreset,
   StateCallout,
 } from '../types';
@@ -34,6 +36,7 @@ export interface CameraFocusGoal {
 
 interface VisualMediaViewportProps {
   module: ClinicalModule;
+  languageMode: LanguageMode;
   activePlateId: string;
   onChangePlate: (plateId: string) => void;
   selectedLandmarkId: string | null;
@@ -52,7 +55,7 @@ interface VisualMediaViewportProps {
 }
 
 const SVG_W = 1000;
-const SVG_H = 562.5; // Exact 16:9 diagram coordinate space
+const SVG_H = 562.5;
 
 function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
@@ -92,6 +95,7 @@ const CALLOUT_STYLES: Record<
 
 export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
   module,
+  languageMode,
   activePlateId,
   onChangePlate,
   selectedLandmarkId,
@@ -109,6 +113,11 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
   onToggleTourPlay,
 }) => {
   const isPhysio = module.discipline === 'physio';
+  const t = useCallback(
+    (val: Parameters<typeof resolveText>[0]) => resolveText(val, languageMode),
+    [languageMode]
+  );
+
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
   const [stageSize, setStageSize] = useState<{ width: number; height: number }>({
     width: 640,
@@ -136,7 +145,6 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
     [module.plates, activePlateId]
   );
 
-  // Preserve global 1..N numbering matching ClinicalPanel
   const visibleLandmarks = useMemo(
     () =>
       module.landmarks
@@ -154,7 +162,6 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
     setImgStatus('loading');
   }, [activePlate.imageSrc]);
 
-  // Measure available canvas box and compute exact 16:9 stage fit
   useEffect(() => {
     const el = canvasWrapRef.current;
     if (!el) return;
@@ -270,7 +277,7 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
-      // ignore if already released
+      // ignore
     }
     setIsDragging(false);
     dragStartRef.current = null;
@@ -353,7 +360,7 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
                     : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white'
                 }`}
               >
-                {plate.shortLabel}
+                {t(plate.shortLabel)}
               </button>
             );
           })}
@@ -413,7 +420,7 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
         </div>
       </div>
 
-      {/* MAIN DIAGRAM CANVAS — 100% UNOBSTRUCTED (ZERO POPUPS OR BANNERS OVER THE ART!) */}
+      {/* MAIN DIAGRAM CANVAS — 100% UNOBSTRUCTED */}
       <div
         ref={canvasWrapRef}
         onWheel={handleWheel}
@@ -432,7 +439,6 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
             zoom > 1.01 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'
           }`}
         >
-          {/* Transformed Diagram + Proportional SVG Leader Lines & Margin Callouts */}
           <div
             key={activePlate.id}
             className="relative w-full h-full will-change-transform"
@@ -482,7 +488,7 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
               </div>
             )}
 
-            {/* PROPORTIONAL SVG ANNOTATIONS — SCALES CLEANLY AT ANY SCREEN WIDTH, NEVER CLIPS! */}
+            {/* PROPORTIONAL SVG ANNOTATIONS */}
             {showLabels && imgStatus !== 'error' && (
               <svg
                 viewBox={`0 0 ${SVG_W} ${SVG_H}`}
@@ -495,16 +501,14 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
                   const isHovered = lm.id === hoveredLandmarkId;
                   const active = isSelected || isHovered || isHighlighted;
                   const accent = getCategoryAccent(lm.category);
+                  const tagText = t(lm.shortTag);
 
-                  // Target pinpoint dot on the anatomy
                   const x1 = (lm.x / 100) * SVG_W;
                   const y1 = (lm.y / 100) * SVG_H;
 
-                  // Proportional SVG label pill (fixed relative to 1000x562.5 artboard -> zero edge clipping on any screen!)
                   const pillH = 26;
                   const badgeR = 9;
-                  const textLen = lm.shortTag.length;
-                  const pillW = Math.round(clamp(textLen * 7.2 + 38, 96, 224));
+                  const pillW = Math.round(clamp(tagText.length * 7.2 + 38, 96, 232));
 
                   const isLeftMargin = lm.labelAlign === 'left';
                   const rawAnchorX = (lm.labelX / 100) * SVG_W;
@@ -515,7 +519,6 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
                     : clamp(rawAnchorX, 10, SVG_W - pillW - 10);
                   const boxY = clamp(rawCenterY - pillH / 2, 10, SVG_H - pillH - 10);
 
-                  // Leader line attaches cleanly to the edge of the pill facing the anatomy
                   const anchorX = isLeftMargin ? boxX + pillW : boxX;
                   const anchorY = boxY + pillH / 2;
 
@@ -532,7 +535,6 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
                   const invScale = 1 / Math.pow(zoom, 0.4);
                   const lineStroke = active ? '#ffffff' : accent.stroke;
 
-                  // Badge circle & label text coordinates inside pill
                   const badgeCx = isLeftMargin ? boxX + pillW - 14 : boxX + 14;
                   const badgeCy = boxY + pillH / 2;
                   const textX = isLeftMargin ? boxX + pillW - 28 : boxX + 28;
@@ -540,7 +542,6 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
 
                   return (
                     <g key={lm.id}>
-                      {/* Contrast dark halo under leader line */}
                       <polyline
                         points={points}
                         fill="none"
@@ -549,7 +550,6 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
                         strokeLinecap="round"
                         strokeLinejoin="round"
                       />
-                      {/* Primary crisp leader line */}
                       <polyline
                         points={points}
                         fill="none"
@@ -560,7 +560,6 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
                         strokeLinejoin="round"
                       />
 
-                      {/* Tiny pinpoint target dot on the anatomy (never obscures tissue!) */}
                       <g
                         data-interactive-label="true"
                         className="pointer-events-auto cursor-pointer"
@@ -591,7 +590,6 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
                         />
                       </g>
 
-                      {/* Outer-margin clickable textbook callout pill */}
                       <g
                         data-interactive-label="true"
                         className="pointer-events-auto cursor-pointer"
@@ -613,7 +611,6 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
                           strokeOpacity={active ? 1 : 0.72}
                           strokeWidth={active ? 1.8 : 1.1}
                         />
-                        {/* Accent edge bar facing the leader line */}
                         <rect
                           x={isLeftMargin ? boxX + pillW - 3 : boxX}
                           y={boxY + 2}
@@ -622,7 +619,6 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
                           rx={1.5}
                           fill={accent.fill}
                         />
-                        {/* Number badge */}
                         <circle cx={badgeCx} cy={badgeCy} r={badgeR} fill={accent.fill} />
                         <text
                           x={badgeCx}
@@ -636,7 +632,6 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
                         >
                           {number}
                         </text>
-                        {/* Crisp proportional label text */}
                         <text
                           x={textX}
                           y={badgeCy + 0.5}
@@ -647,7 +642,7 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
                           fontWeight={600}
                           fontFamily="Inter, system-ui, sans-serif"
                         >
-                          {lm.shortTag}
+                          {tagText}
                         </text>
                       </g>
                     </g>
@@ -659,10 +654,9 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
         </div>
       </div>
 
-      {/* DEDICATED OFF-IMAGE EXPLANATION / ALERT STRIP (NEVER COVERS THE DIAGRAM!) */}
+      {/* DEDICATED OFF-IMAGE EXPLANATION / ALERT STRIP */}
       {(activeSelectedOnPlate || activeCallout) && (
         <div className="bg-[#0d1628] border-t border-slate-800 px-3 py-2 shrink-0 space-y-2">
-          {/* Active Clinical / Red-Flag Callout */}
           {activeCallout && (
             <div
               className={`rounded-lg border px-3 py-2 ${CALLOUT_STYLES[activeCallout.tone].wrap}`}
@@ -675,10 +669,10 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
                       CALLOUT_STYLES[activeCallout.tone].titleColor
                     }`}
                   >
-                    {activeCallout.title}
+                    {t(activeCallout.title)}
                   </div>
                   <p className="text-[11px] leading-snug opacity-95 mt-0.5">
-                    {activeCallout.detail}
+                    {t(activeCallout.detail)}
                   </p>
                 </div>
                 <button
@@ -693,7 +687,6 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
             </div>
           )}
 
-          {/* Selected Landmark Plain-English Card */}
           {activeSelectedOnPlate && (
             <div className="rounded-lg bg-slate-900/95 border border-slate-700/90 px-3 py-2">
               <div className="flex items-start justify-between gap-2">
@@ -709,7 +702,15 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
                         : 'bg-teal-500/20 text-teal-300 border border-teal-500/40'
                     }`}
                   >
-                    {activeSelectedOnPlate.category === 'safety'
+                    {languageMode === 'clinical'
+                      ? activeSelectedOnPlate.category === 'safety'
+                        ? 'Clinical Safety'
+                        : activeSelectedOnPlate.category === 'device'
+                        ? isPhysio
+                          ? 'Rehab Loading'
+                          : 'Device Component'
+                        : 'Anatomy'
+                      : activeSelectedOnPlate.category === 'safety'
                       ? 'Key Safety Point'
                       : activeSelectedOnPlate.category === 'device'
                       ? isPhysio
@@ -718,7 +719,7 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
                       : 'Body Part'}
                   </span>
                   <h4 className="text-xs font-bold text-white leading-snug">
-                    {activeSelectedOnPlate.label}
+                    {t(activeSelectedOnPlate.label)}
                   </h4>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
@@ -744,14 +745,16 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
                 </div>
               </div>
               <p className="text-[11px] text-slate-200 mt-1 leading-relaxed">
-                {activeSelectedOnPlate.description}
+                {t(activeSelectedOnPlate.description)}
               </p>
               {activeSelectedOnPlate.clinicalPearl && (
                 <div className="mt-1.5 pt-1.5 border-t border-slate-800 text-[11px] text-amber-200 leading-snug flex items-start gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
                   <span>
-                    <strong className="text-amber-300">Takeaway: </strong>
-                    {activeSelectedOnPlate.clinicalPearl}
+                    <strong className="text-amber-300">
+                      {languageMode === 'clinical' ? 'Clinical Pearl: ' : 'Takeaway: '}
+                    </strong>
+                    {t(activeSelectedOnPlate.clinicalPearl)}
                   </span>
                 </div>
               )}
@@ -760,7 +763,7 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
         </div>
       )}
 
-      {/* BOTTOM STUDIO DOCK: Guided Tour + Quick Focus Presets + Caption */}
+      {/* BOTTOM STUDIO DOCK */}
       <div className="bg-[#0f172a] border-t border-slate-800 px-3 py-2 space-y-2 shrink-0">
         {isTourPlaying && (
           <div className="h-0.5 w-full bg-slate-800 rounded-full overflow-hidden">
@@ -815,7 +818,7 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
                             : 'bg-teal-500 text-white'
                           : 'text-slate-400 hover:bg-slate-700 hover:text-white'
                       }`}
-                      title={`Step ${st.stepNumber}: ${st.title}`}
+                      title={`Step ${st.stepNumber}: ${t(st.title)}`}
                     >
                       {st.stepNumber}
                     </button>
@@ -835,7 +838,7 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
             {activeStep && (
               <span className="hidden xl:inline-block text-[11px] text-slate-300 truncate max-w-[230px]">
                 <span className="text-slate-500 mr-1">Step {activeStep.stepNumber}:</span>
-                {activeStep.title}
+                {t(activeStep.title)}
               </span>
             )}
           </div>
@@ -858,7 +861,7 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
                       : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white'
                   }`}
                 >
-                  {sc.label}
+                  {t(sc.label)}
                 </button>
               );
             })}
@@ -866,8 +869,8 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
         </div>
 
         <p className="text-[11px] text-slate-400 leading-snug hidden sm:block">
-          <span className="text-slate-300 font-medium">{activePlate.label}:</span>{' '}
-          {activePlate.caption}
+          <span className="text-slate-300 font-medium">{t(activePlate.label)}:</span>{' '}
+          {t(activePlate.caption)}
         </p>
       </div>
     </div>

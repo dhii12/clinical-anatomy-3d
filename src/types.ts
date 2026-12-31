@@ -1,5 +1,13 @@
 export type DisciplineId = 'physio' | 'nursing';
 
+export type LanguageMode = 'plain' | 'clinical';
+
+export type LocalizedText = string | { plain: string; clinical: string };
+
+export function resolveText(text: LocalizedText, mode: LanguageMode): string {
+  return typeof text === 'string' ? text : text[mode];
+}
+
 export type ModuleId =
   | 'achilles-tendinosis'
   | 'icc'
@@ -14,20 +22,20 @@ export type CalloutTone = 'info' | 'warning' | 'danger' | 'success';
 
 export interface VisualPlate {
   id: string;
-  label: string;
-  shortLabel: string;
+  label: LocalizedText;
+  shortLabel: LocalizedText;
   imageSrc: string;
   /** Optional drop-in MP4/WebM clip path if generated via Veo / external video later */
   videoSrc?: string;
   alt: string;
-  caption: string;
+  caption: LocalizedText;
 }
 
 export interface AnatomyLandmark {
   id: string;
   plateId: string;
-  label: string;
-  shortTag: string;
+  label: LocalizedText;
+  shortTag: LocalizedText;
   category: LandmarkCategory;
   /** Exact anatomical target dot coordinate (0–100%) on the 16:9 diagram */
   x: number;
@@ -35,26 +43,26 @@ export interface AnatomyLandmark {
   /** Outer-margin callout label anchor (0–100%) so labels never cover the anatomy */
   labelX: number;
   labelY: number;
-  /** Which side of (labelX, labelY) the label extends toward ('left' = right-aligned box left of anchor; 'right' = left-aligned box right of anchor) */
+  /** Which side of (labelX, labelY) the label extends toward ('left' = box extends left; 'right' = box extends right) */
   labelAlign: 'left' | 'right';
   /** Target camera zoom when focused (default ~1.85) */
   zoom?: number;
-  description: string;
-  clinicalPearl?: string;
+  description: LocalizedText;
+  clinicalPearl?: LocalizedText;
 }
 
 export interface StateCallout {
-  title: string;
-  detail: string;
+  title: LocalizedText;
+  detail: LocalizedText;
   tone: CalloutTone;
 }
 
 export interface OperationStep {
   id: string;
   stepNumber: number;
-  title: string;
-  summary: string;
-  physiology: string;
+  title: LocalizedText;
+  summary: LocalizedText;
+  physiology: LocalizedText;
   plateId: string;
   focusX: number;
   focusY: number;
@@ -65,7 +73,7 @@ export interface OperationStep {
 
 export interface ScenarioPreset {
   id: string;
-  label: string;
+  label: LocalizedText;
   plateId: string;
   focusX: number;
   focusY: number;
@@ -76,22 +84,22 @@ export interface ScenarioPreset {
 }
 
 export interface BedsideCheck {
-  title: string;
-  detail: string;
+  title: LocalizedText;
+  detail: LocalizedText;
 }
 
 export interface RedFlagItem {
-  title: string;
-  presentation: string;
-  immediateAction: string;
+  title: LocalizedText;
+  presentation: LocalizedText;
+  immediateAction: LocalizedText;
 }
 
 export interface QuizQuestion {
   id: string;
-  scenario: string;
-  options: string[];
+  scenario: LocalizedText;
+  options: LocalizedText[];
   correctIndex: number;
-  rationale: string;
+  rationale: LocalizedText;
   relatedLandmarkId?: string;
 }
 
@@ -99,23 +107,23 @@ export interface ClinicalModule {
   id: ModuleId;
   discipline: DisciplineId;
   badgeText?: string;
-  shortName: string;
-  fullName: string;
-  subtitle: string;
-  anatomicalRegion: string;
-  whatIsIt: string;
+  shortName: LocalizedText;
+  fullName: LocalizedText;
+  subtitle: LocalizedText;
+  anatomicalRegion: LocalizedText;
+  whatIsIt: LocalizedText;
   plates: VisualPlate[];
-  quickSpecs: { label: string; value: string }[];
-  indicationsTitle?: string;
-  indications: string[];
-  componentsTitle?: string;
-  components: { name: string; role: string }[];
+  quickSpecs: { label: LocalizedText; value: LocalizedText }[];
+  indicationsTitle?: LocalizedText;
+  indications: LocalizedText[];
+  componentsTitle?: LocalizedText;
+  components: { name: LocalizedText; role: LocalizedText }[];
   landmarks: AnatomyLandmark[];
   operationSteps: OperationStep[];
   scenarios: ScenarioPreset[];
-  routineChecksTitle?: string;
+  routineChecksTitle?: LocalizedText;
   routineChecks: BedsideCheck[];
-  goldenRules: string[];
+  goldenRules: LocalizedText[];
   redFlags: RedFlagItem[];
   quiz: QuizQuestion[];
   sources: string[];

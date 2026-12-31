@@ -1,75 +1,153 @@
 import React from 'react';
 import { X, ArrowRight } from 'lucide-react';
-import { ModuleId } from '../types';
+import { LanguageMode, LocalizedText, ModuleId, resolveText } from '../types';
 
 interface QuickCompareModalProps {
   open: boolean;
+  languageMode: LanguageMode;
   onClose: () => void;
   onJumpToModule: (id: ModuleId) => void;
 }
 
 const ROWS: {
   id: ModuleId;
-  name: string;
-  target: string;
-  landmark: string;
-  keyCheck: string;
-  neverForget: string;
-  topEmergency: string;
+  name: LocalizedText;
+  target: LocalizedText;
+  landmark: LocalizedText;
+  keyCheck: LocalizedText;
+  neverForget: LocalizedText;
+  topEmergency: LocalizedText;
 }[] = [
   {
     id: 'icc',
-    name: 'ICC (Chest Tube)',
-    target: 'Space around the lung (pleural space)',
-    landmark: 'Safe Triangle · 4th–5th rib space · ABOVE lower rib',
-    keyCheck: 'Water swing, air bubbles, hourly fluid & bottle below chest',
-    neverForget: 'NEVER clamp a bubbling drain routinely (traps pressure in chest).',
-    topEmergency: 'Tension pneumothorax / heavy bleeding / tube pulled out',
+    name: { plain: 'Chest Drain (ICC)', clinical: 'ICC (Chest Tube)' },
+    target: {
+      plain: 'Thin space around the lung',
+      clinical: 'Pleural space (between parietal & visceral pleura)',
+    },
+    landmark: {
+      plain: 'Side of chest · 4th–5th rib gap · ABOVE lower rib',
+      clinical: 'Safe Triangle · 4th–5th ICS · superior to lower rib',
+    },
+    keyCheck: {
+      plain: 'Water swing, air bubbles, hourly fluid & bottle below chest',
+      clinical: 'Tidaling (swing), bubbling, hourly volume & UWSD below thorax',
+    },
+    neverForget: {
+      plain: 'NEVER clamp a bubbling drain routinely (traps pressure in chest).',
+      clinical: 'NEVER routinely clamp a bubbling ICC (tension pneumothorax risk).',
+    },
+    topEmergency: {
+      plain: 'Trapped high chest pressure / heavy bleeding / tube pulled out',
+      clinical: 'Tension pneumothorax / massive haemothorax / dislodgement',
+    },
   },
   {
     id: 'tracheostomy',
     name: 'Tracheostomy',
-    target: 'Front of windpipe below voice box (rings 2–4)',
-    landmark: 'Below cricoid ring, directly in front of food pipe',
-    keyCheck: 'Cuff pressure 20–30 cmH2O, moist air, inner liner & spare bedside kit',
-    neverForget: 'NEVER clip on a speaking valve or cap while cuff is inflated.',
-    topEmergency: 'Mucus plug blockage / tube slipped out / pulsing neck bleed',
+    target: {
+      plain: 'Front of windpipe below the voice box',
+      clinical: 'Anterior trachea below vocal cords (rings 2–4)',
+    },
+    landmark: {
+      plain: 'Below neck ring, directly in front of food pipe',
+      clinical: 'Sub-cricoid anterior trachea, anterior to oesophagus',
+    },
+    keyCheck: {
+      plain: 'Cuff pressure 20–30 cmH2O, moist air, inner liner & spare bedside kit',
+      clinical: 'Cuff manometry 20–30 cmH2O, humidification, inner cannula & NTSP kit',
+    },
+    neverForget: {
+      plain: 'NEVER clip on a speaking valve or cap while cuff is inflated.',
+      clinical: 'NEVER attach a speaking valve or cap while cuff is inflated.',
+    },
+    topEmergency: {
+      plain: 'Mucus plug blockage / tube slipped out / pulsing neck bleed',
+      clinical: 'Mucus plugging / accidental decannulation / sentinel bleed (TIF)',
+    },
   },
   {
     id: 'ng-tube',
     name: 'NG Tube',
-    target: 'Stomach body (below diaphragm muscle)',
-    landmark: 'Flat nasal floor → behind windpipe → down food pipe',
-    keyCheck: 'Nostril cm mark + stomach acid strip pH ≤ 5.5 (or 4-point CXR)',
-    neverForget: 'NEVER use the air "whoosh test"; avoid nose in skull-base fracture.',
-    topEmergency: 'Feeding into lung airway or nose-roof injury',
+    target: {
+      plain: 'Stomach body (below diaphragm muscle)',
+      clinical: 'Gastric body/fundus (inferior to diaphragm & LES)',
+    },
+    landmark: {
+      plain: 'Flat nasal floor → behind windpipe → down food pipe',
+      clinical: 'Inferior meatus → posterior to epiglottis & trachea → oesophagus',
+    },
+    keyCheck: {
+      plain: 'Nostril cm mark + stomach acid strip pH ≤ 5.5 (or 4-point CXR)',
+      clinical: 'External cm mark + gastric aspirate pH ≤ 5.5 (or 4-point CXR)',
+    },
+    neverForget: {
+      plain: 'NEVER use the air "whoosh test"; avoid nose in skull-base fracture.',
+      clinical: 'NEVER use air-insufflation "whoosh test"; contraindicated in basal skull fracture.',
+    },
+    topEmergency: {
+      plain: 'Feeding into lung airway or nose-roof injury',
+      clinical: 'Pulmonary/bronchial misplacement or intracranial insertion',
+    },
   },
   {
     id: 'pigtail',
-    name: 'Pigtail Catheter',
-    target: 'Chest, belly, abscess, or kidney fluid pocket',
-    landmark: 'Ultrasound/CT keyhole guidewire entry',
-    keyCheck: '3-way tap OFF arrow faces side flush cap; watch for skin leaking',
-    neverForget: 'ALWAYS unlock or cut the inner thread BEFORE pulling out!',
-    topEmergency: 'Internal tear pulling locked curl / blocked drain infection / bleeding',
+    name: { plain: 'Pigtail Drain', clinical: 'Pigtail Catheter' },
+    target: {
+      plain: 'Chest, belly, abscess, or kidney fluid pocket',
+      clinical: 'Pleural, peritoneal, abscess, renal, or pericardial cavity',
+    },
+    landmark: {
+      plain: 'Ultrasound/CT keyhole guidewire entry',
+      clinical: 'US/CT-guided percutaneous Seldinger tract',
+    },
+    keyCheck: {
+      plain: '3-way tap OFF arrow faces side flush cap; watch for skin leaking',
+      clinical: 'Stopcock OFF faces side flush port; watch for pericatheter leak',
+    },
+    neverForget: {
+      plain: 'ALWAYS unlock or cut the inner thread BEFORE pulling out!',
+      clinical: 'ALWAYS unlock hub or sever internal locking suture BEFORE withdrawal!',
+    },
+    topEmergency: {
+      plain: 'Internal tear pulling locked curl / blocked drain infection / bleeding',
+      clinical: 'Visceral laceration pulling locked coil / blocked drain sepsis / haemorrhage',
+    },
   },
   {
     id: 'epidural',
-    name: 'Epidural Catheter',
-    target: 'Outer cushion space OUTSIDE spinal fluid sac (dura)',
-    landmark: 'Lower back L3–L5 (below cord end) · Loss of Resistance past golden ligament',
-    keyCheck: 'Blood pressure, ice-cold level, leg lifting (Bromage), bladder, blood thinners',
-    neverForget: 'YELLOW LINE = EPIDURAL ONLY (never IV); check blood thinners pre-removal!',
-    topEmergency: 'Spinal haematoma/abscess (urgent MRI!) / High spinal / LAST',
+    name: { plain: 'Epidural Pain Tube', clinical: 'Epidural Catheter' },
+    target: {
+      plain: 'Outer cushion space OUTSIDE spinal fluid sac',
+      clinical: 'Extradural space OUTSIDE dura mater (fat & nerve roots)',
+    },
+    landmark: {
+      plain: 'Lower back L3–L5 (below cord end) · Past golden ligament',
+      clinical: 'Lumbar L3–L4/L4–L5 (below L1/L2 cord) · LOR past lig. flavum',
+    },
+    keyCheck: {
+      plain: 'Blood pressure, ice-cold level, leg lifting, bladder, blood thinners',
+      clinical: 'BP/HR, cold dermatome height, Bromage motor score, bladder, coags',
+    },
+    neverForget: {
+      plain: 'YELLOW LINE = EPIDURAL ONLY (never IV); check blood thinners pre-removal!',
+      clinical: 'YELLOW NRFit = EPIDURAL ONLY (never IV); verify anticoagulant hold pre-removal!',
+    },
+    topEmergency: {
+      plain: 'Spinal bruise/infection (urgent MRI!) / too-high block / vessel entry',
+      clinical: 'Epidural haematoma/abscess (urgent MRI!) / High spinal / LAST',
+    },
   },
 ];
 
 export const QuickCompareModal: React.FC<QuickCompareModalProps> = ({
   open,
+  languageMode,
   onClose,
   onJumpToModule,
 }) => {
   if (!open) return null;
+  const t = (val: LocalizedText) => resolveText(val, languageMode);
 
   return (
     <div
@@ -85,7 +163,9 @@ export const QuickCompareModal: React.FC<QuickCompareModalProps> = ({
               Quick Reference — Compare All 5 Nursing Procedures
             </h2>
             <p className="text-xs text-[#475569] mt-0.5">
-              Plain-English targets, bedside checks, safety rules, and emergencies side by side.
+              {languageMode === 'clinical'
+                ? 'High-yield anatomical targets, bedside checks, golden rules, and emergencies side by side.'
+                : 'Plain-English targets, bedside checks, safety rules, and warning signs side by side.'}
             </p>
           </div>
           <button
@@ -103,7 +183,9 @@ export const QuickCompareModal: React.FC<QuickCompareModalProps> = ({
             <thead>
               <tr className="bg-[#f8fafc] border-b border-[#e2e8f0] text-[#475569]">
                 <th className="py-2.5 px-3.5 font-semibold">Procedure / Device</th>
-                <th className="py-2.5 px-3.5 font-semibold">Where It Sits</th>
+                <th className="py-2.5 px-3.5 font-semibold">
+                  {languageMode === 'clinical' ? 'Anatomical Target' : 'Where It Sits'}
+                </th>
                 <th className="py-2.5 px-3.5 font-semibold">Key Landmark</th>
                 <th className="py-2.5 px-3.5 font-semibold">Routine Check</th>
                 <th className="py-2.5 px-3.5 font-semibold">Golden Safety Rule</th>
@@ -122,24 +204,24 @@ export const QuickCompareModal: React.FC<QuickCompareModalProps> = ({
                       }}
                       className="inline-flex items-center gap-1 font-semibold text-[#0f766e] hover:underline cursor-pointer"
                     >
-                      {row.name}
+                      {t(row.name)}
                       <ArrowRight className="w-3 h-3" />
                     </button>
                   </td>
                   <td className="py-3 px-3.5 align-top text-[#334155] leading-relaxed">
-                    {row.target}
+                    {t(row.target)}
                   </td>
                   <td className="py-3 px-3.5 align-top text-[#334155] leading-relaxed">
-                    {row.landmark}
+                    {t(row.landmark)}
                   </td>
                   <td className="py-3 px-3.5 align-top text-[#334155] leading-relaxed">
-                    {row.keyCheck}
+                    {t(row.keyCheck)}
                   </td>
                   <td className="py-3 px-3.5 align-top font-medium text-[#0f172a] leading-relaxed">
-                    {row.neverForget}
+                    {t(row.neverForget)}
                   </td>
                   <td className="py-3 px-3.5 align-top text-[#9f1239] font-medium leading-relaxed">
-                    {row.topEmergency}
+                    {t(row.topEmergency)}
                   </td>
                 </tr>
               ))}

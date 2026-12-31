@@ -5,19 +5,23 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Crosshair,
+  GraduationCap,
   HelpCircle,
+  MessageCircle,
   Pause,
   Play,
   PlayCircle,
   ShieldAlert,
   XCircle,
 } from 'lucide-react';
-import { AnatomyLandmark, ClinicalModule } from '../types';
+import { AnatomyLandmark, ClinicalModule, LanguageMode, resolveText } from '../types';
 
 export type StudyTab = 'overview' | 'operate' | 'safety' | 'quiz';
 
 interface ClinicalPanelProps {
   module: ClinicalModule;
+  languageMode: LanguageMode;
+  onChangeLanguageMode: (mode: LanguageMode) => void;
   activeTab: StudyTab;
   onChangeTab: (tab: StudyTab) => void;
   selectedLandmarkId: string | null;
@@ -33,6 +37,8 @@ interface ClinicalPanelProps {
 
 export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
   module,
+  languageMode,
+  onChangeLanguageMode,
   activeTab,
   onChangeTab,
   selectedLandmarkId,
@@ -46,16 +52,19 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
   onResetModuleQuiz,
 }) => {
   const isPhysio = module.discipline === 'physio';
+  const isClinical = languageMode === 'clinical';
+  const t = (val: Parameters<typeof resolveText>[0]) => resolveText(val, languageMode);
+
   const answeredCount = module.quiz.filter((q) => quizAnswers[q.id] !== undefined).length;
   const correctCount = module.quiz.filter((q) => quizAnswers[q.id] === q.correctIndex).length;
 
   const plateShortLabelMap = React.useMemo(() => {
     const map: Record<string, string> = {};
     module.plates.forEach((p) => {
-      map[p.id] = p.shortLabel;
+      map[p.id] = resolveText(p.shortLabel, languageMode);
     });
     return map;
-  }, [module.plates]);
+  }, [module.plates, languageMode]);
 
   const accentText = isPhysio ? 'text-[#4338ca]' : 'text-[#0f766e]';
   const accentSoftBg = isPhysio
@@ -65,14 +74,13 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
     ? 'bg-indigo-50 text-[#4338ca] border-indigo-200'
     : 'bg-teal-50 text-[#0f766e] border-teal-200';
   const accentSolidBg = isPhysio ? 'bg-[#4f46e5] text-white' : 'bg-[#0f766e] text-white';
+  const accentToggleActive = isPhysio
+    ? 'bg-[#4f46e5] text-white shadow-xs'
+    : 'bg-[#0f766e] text-white shadow-xs';
 
   const tabs: { id: StudyTab; label: string; icon: React.ReactNode; badge?: string }[] = [
     { id: 'overview', label: 'Anatomy', icon: <BookOpen className="w-3.5 h-3.5 shrink-0" /> },
-    {
-      id: 'operate',
-      label: 'Steps',
-      icon: <PlayCircle className="w-3.5 h-3.5 shrink-0" />,
-    },
+    { id: 'operate', label: 'Steps', icon: <PlayCircle className="w-3.5 h-3.5 shrink-0" /> },
     { id: 'safety', label: 'Key Points', icon: <ShieldAlert className="w-3.5 h-3.5 shrink-0" /> },
     {
       id: 'quiz',
@@ -84,27 +92,60 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
 
   return (
     <div className="flex flex-col h-full bg-[#f8fafc] border-l border-[#cbd5e1]">
-      {/* Compact Clinical Header */}
-      <div className="px-5 pt-4 pb-3 bg-white border-b border-[#e2e8f0]">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <div className="flex items-center gap-2 flex-wrap mb-1">
-              <span
-                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider border ${accentBadge}`}
-              >
-                {isPhysio ? 'Physiotherapy' : 'Nursing'}
-              </span>
-              <span className="text-[11px] text-[#64748b] font-medium">
-                {module.anatomicalRegion}
-              </span>
-            </div>
-            <h2 className="text-lg font-bold text-[#0f172a] leading-snug">{module.fullName}</h2>
-            <p className="text-xs text-[#475569] mt-0.5">{module.subtitle}</p>
+      {/* Compact Header with Prominent Plain English / Medical Terms Toggle */}
+      <div className="px-5 pt-3.5 pb-3 bg-white border-b border-[#e2e8f0]">
+        <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span
+              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider border shrink-0 ${accentBadge}`}
+            >
+              {isPhysio ? 'Physiotherapy' : 'Nursing'}
+            </span>
+            <span className="text-[11px] text-[#64748b] font-medium truncate">
+              {t(module.anatomicalRegion)}
+            </span>
+          </div>
+
+          {/* Plain English <-> Medical Terms Segmented Switch */}
+          <div
+            className="inline-flex items-center p-0.5 rounded-lg bg-[#f1f5f9] border border-[#cbd5e1] shrink-0"
+            role="group"
+            aria-label="Reading language level"
+          >
+            <button
+              type="button"
+              onClick={() => onChangeLanguageMode('plain')}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                !isClinical
+                  ? accentToggleActive
+                  : 'text-[#475569] hover:text-[#0f172a]'
+              }`}
+              title="Patient-friendly everyday wording"
+            >
+              <MessageCircle className="w-3 h-3" />
+              <span>Plain English</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeLanguageMode('clinical')}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                isClinical
+                  ? accentToggleActive
+                  : 'text-[#475569] hover:text-[#0f172a]'
+              }`}
+              title="Full clinical & anatomical terminology"
+            >
+              <GraduationCap className="w-3 h-3" />
+              <span>Medical Terms</span>
+            </button>
           </div>
         </div>
 
+        <h2 className="text-lg font-bold text-[#0f172a] leading-snug">{t(module.fullName)}</h2>
+        <p className="text-xs text-[#475569] mt-0.5">{t(module.subtitle)}</p>
+
         {/* Clean 4-Tab Bar */}
-        <div className="flex items-center gap-1 mt-3.5 p-1 bg-[#f1f5f9] rounded-lg border border-[#e2e8f0]">
+        <div className="flex items-center gap-1 mt-3 p-1 bg-[#f1f5f9] rounded-lg border border-[#e2e8f0]">
           {tabs.map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -139,20 +180,22 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
         {activeTab === 'overview' && (
           <>
             <section>
-              <h3 className="text-sm font-semibold text-[#0f172a] mb-1.5">In Plain English</h3>
-              <p className="text-sm text-[#334155] leading-relaxed">{module.whatIsIt}</p>
+              <h3 className="text-sm font-semibold text-[#0f172a] mb-1.5">
+                {isClinical ? 'Clinical Overview' : 'In Plain English'}
+              </h3>
+              <p className="text-sm text-[#334155] leading-relaxed">{t(module.whatIsIt)}</p>
             </section>
 
             {/* Quick Clinical Specs Grid */}
             <section className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {module.quickSpecs.map((spec) => (
+              {module.quickSpecs.map((spec, i) => (
                 <div
-                  key={spec.label}
+                  key={i}
                   className="bg-white border border-[#e2e8f0] rounded-lg px-3 py-2.5"
                 >
-                  <div className="text-[11px] font-medium text-[#64748b]">{spec.label}</div>
+                  <div className="text-[11px] font-medium text-[#64748b]">{t(spec.label)}</div>
                   <div className="text-xs font-semibold text-[#0f172a] mt-0.5 leading-snug">
-                    {spec.value}
+                    {t(spec.value)}
                   </div>
                 </div>
               ))}
@@ -162,7 +205,7 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
             <section>
               <div className="flex items-center justify-between mb-2">
                 <h3 className="text-sm font-semibold text-[#0f172a]">
-                  Diagram Labels &amp; Key Parts
+                  {isClinical ? 'Anatomical & Clinical Landmarks' : 'Diagram Labels & Key Parts'}
                 </h3>
                 <span className="text-[11px] text-[#64748b]">Click to zoom on diagram</span>
               </div>
@@ -197,7 +240,7 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
                             {index + 1}
                           </span>
                           <span className="text-xs font-semibold text-[#0f172a] truncate">
-                            {lm.label}
+                            {t(lm.label)}
                           </span>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
@@ -208,7 +251,7 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
                         </div>
                       </div>
                       <p className="text-xs text-[#475569] mt-1.5 leading-relaxed">
-                        {lm.description}
+                        {t(lm.description)}
                       </p>
                     </button>
                   );
@@ -216,19 +259,23 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
               </div>
             </section>
 
-            {/* Primary Indications / Risk Factors */}
+            {/* Primary Indications / Triggers */}
             <section>
               <h3 className="text-sm font-semibold text-[#0f172a] mb-2">
-                {module.indicationsTitle ?? 'Primary Indications'}
+                {module.indicationsTitle
+                  ? t(module.indicationsTitle)
+                  : isClinical
+                  ? 'Primary Indications'
+                  : 'Why Might Someone Need This?'}
               </h3>
               <ul className="bg-white border border-[#e2e8f0] rounded-lg divide-y divide-[#f1f5f9]">
-                {module.indications.map((ind) => (
+                {module.indications.map((ind, i) => (
                   <li
-                    key={ind}
+                    key={i}
                     className="px-3 py-2 text-xs text-[#334155] leading-relaxed flex gap-2"
                   >
                     <span className={`${accentText} font-bold`}>·</span>
-                    <span>{ind}</span>
+                    <span>{t(ind)}</span>
                   </li>
                 ))}
               </ul>
@@ -237,16 +284,20 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
             {/* Key Structures / Device Parts */}
             <section>
               <h3 className="text-sm font-semibold text-[#0f172a] mb-2">
-                {module.componentsTitle ?? 'Key Device Components'}
+                {module.componentsTitle
+                  ? t(module.componentsTitle)
+                  : isClinical
+                  ? 'Key Components'
+                  : 'Main Parts'}
               </h3>
               <div className="space-y-2">
-                {module.components.map((comp) => (
+                {module.components.map((comp, i) => (
                   <div
-                    key={comp.name}
+                    key={i}
                     className="bg-white border border-[#e2e8f0] rounded-lg px-3 py-2.5"
                   >
-                    <div className="text-xs font-semibold text-[#0f172a]">{comp.name}</div>
-                    <p className="text-xs text-[#475569] mt-0.5 leading-relaxed">{comp.role}</p>
+                    <div className="text-xs font-semibold text-[#0f172a]">{t(comp.name)}</div>
+                    <p className="text-xs text-[#475569] mt-0.5 leading-relaxed">{t(comp.role)}</p>
                   </div>
                 ))}
               </div>
@@ -254,12 +305,12 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
           </>
         )}
 
-        {/* TAB 2: HOW IT OPERATES / PATHOLOGY & REHAB WALKTHROUGH */}
+        {/* TAB 2: STEP-BY-STEP WALKTHROUGH */}
         {activeTab === 'operate' && (
           <section className="space-y-3">
             <div className="flex items-center justify-between gap-2 bg-white border border-[#e2e8f0] rounded-lg px-3.5 py-2.5">
               <p className="text-xs text-[#475569] leading-snug">
-                Click any stage to switch plates and zoom directly onto that clinical focus, or auto-play the guided walkthrough.
+                Click any step to jump straight to that diagram and highlight the key area, or auto-play the guided walkthrough.
               </p>
               <button
                 type="button"
@@ -306,18 +357,26 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-2">
                         <h4 className="text-sm font-semibold text-[#0f172a] leading-snug">
-                          {step.title}
+                          {t(step.title)}
                         </h4>
                         <span className="text-[10px] font-medium text-[#64748b] bg-[#f1f5f9] border border-[#e2e8f0] rounded px-1.5 py-0.5 shrink-0">
                           {plateShortLabelMap[step.plateId]}
                         </span>
                       </div>
-                      <p className="text-xs text-[#334155] mt-1 leading-relaxed">{step.summary}</p>
+                      <p className="text-xs text-[#334155] mt-1 leading-relaxed">
+                        {t(step.summary)}
+                      </p>
                       <div className="mt-2 pt-2 border-t border-[#e2e8f0] text-xs text-[#475569] leading-relaxed">
                         <span className={`font-semibold ${accentText}`}>
-                          {isPhysio ? 'Why this matters: ' : 'How this works: '}
+                          {isClinical
+                            ? isPhysio
+                              ? 'Pathophysiology & Loading: '
+                              : 'Mechanism & Physiology: '
+                            : isPhysio
+                            ? 'Why this matters: '
+                            : 'How this works: '}
                         </span>
-                        {step.physiology}
+                        {t(step.physiology)}
                       </div>
                     </div>
                   </div>
@@ -327,78 +386,82 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
           </section>
         )}
 
-        {/* TAB 3: KEY CLINICAL POINTS & SAFETY */}
+        {/* TAB 3: KEY POINTS & SAFETY */}
         {activeTab === 'safety' && (
           <>
-            {/* Golden Rules */}
             <section>
               <div className="flex items-center gap-1.5 mb-2">
                 <ClipboardCheck className={`w-4 h-4 ${accentText}`} />
                 <h3 className="text-sm font-semibold text-[#0f172a]">
-                  Golden Rules to Remember
+                  {isClinical ? 'Clinical Golden Rules' : 'Golden Rules to Remember'}
                 </h3>
               </div>
               <div className="bg-white border border-[#e2e8f0] rounded-lg divide-y divide-[#f1f5f9]">
                 {module.goldenRules.map((rule, i) => (
-                  <div key={rule} className="px-3.5 py-2.5 flex items-start gap-2.5">
+                  <div key={i} className="px-3.5 py-2.5 flex items-start gap-2.5">
                     <span
                       className={`font-mono text-[11px] font-semibold border rounded px-1.5 py-0.5 shrink-0 ${accentBadge}`}
                     >
                       0{i + 1}
                     </span>
-                    <p className="text-xs text-[#1e293b] leading-relaxed">{rule}</p>
+                    <p className="text-xs text-[#1e293b] leading-relaxed">{t(rule)}</p>
                   </div>
                 ))}
               </div>
             </section>
 
-            {/* Routine Monitoring / Physio Assessment */}
             <section>
               <h3 className="text-sm font-semibold text-[#0f172a] mb-2">
-                {module.routineChecksTitle ?? 'Routine Bedside Monitoring'}
+                {module.routineChecksTitle
+                  ? t(module.routineChecksTitle)
+                  : isClinical
+                  ? 'Routine Clinical Monitoring'
+                  : 'Routine Checks'}
               </h3>
               <div className="space-y-2">
-                {module.routineChecks.map((check) => (
+                {module.routineChecks.map((check, i) => (
                   <div
-                    key={check.title}
+                    key={i}
                     className="bg-white border border-[#e2e8f0] rounded-lg px-3.5 py-2.5"
                   >
-                    <div className="text-xs font-semibold text-[#0f172a]">{check.title}</div>
-                    <p className="text-xs text-[#475569] mt-1 leading-relaxed">{check.detail}</p>
+                    <div className="text-xs font-semibold text-[#0f172a]">{t(check.title)}</div>
+                    <p className="text-xs text-[#475569] mt-1 leading-relaxed">
+                      {t(check.detail)}
+                    </p>
                   </div>
                 ))}
               </div>
             </section>
 
-            {/* Red Flags & Immediate Escalation */}
             <section>
               <div className="flex items-center gap-1.5 mb-2">
                 <AlertOctagon className="w-4 h-4 text-[#e11d48]" />
                 <h3 className="text-sm font-semibold text-[#9f1239]">
-                  Red Flags &amp; Immediate Actions
+                  {isClinical ? 'Red Flags & Urgent Escalation' : 'Warning Signs & When to Act Fast'}
                 </h3>
               </div>
               <div className="space-y-2.5">
-                {module.redFlags.map((flag) => (
+                {module.redFlags.map((flag, i) => (
                   <div
-                    key={flag.title}
+                    key={i}
                     className="bg-rose-50/70 border border-rose-200 rounded-lg p-3.5"
                   >
-                    <h4 className="text-xs font-bold text-[#9f1239]">{flag.title}</h4>
+                    <h4 className="text-xs font-bold text-[#9f1239]">{t(flag.title)}</h4>
                     <p className="text-xs text-[#334155] mt-1 leading-relaxed">
-                      <strong className="text-[#0f172a]">Recognise: </strong>
-                      {flag.presentation}
+                      <strong className="text-[#0f172a]">
+                        {isClinical ? 'Presentation: ' : 'What to watch for: '}
+                      </strong>
+                      {t(flag.presentation)}
                     </p>
                     <p className="text-xs text-[#881337] mt-1.5 pt-1.5 border-t border-rose-200/80 leading-relaxed">
-                      <strong>Act now: </strong>
-                      {flag.immediateAction}
+                      <strong>{isClinical ? 'Immediate Action: ' : 'What to do now: '}</strong>
+                      {t(flag.immediateAction)}
                     </p>
                   </div>
                 ))}
               </div>
             </section>
 
-            {/* Clinical References & Educational Notice */}
             <section className="bg-white border border-[#e2e8f0] rounded-lg p-3.5 space-y-2">
               <h3 className="text-xs font-semibold text-[#0f172a]">
                 Evidence Base &amp; Clinical References
@@ -412,21 +475,23 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
                 ))}
               </ul>
               <p className="text-[10px] text-[#64748b] pt-2 border-t border-[#f1f5f9] leading-relaxed">
-                Educational study resource only — does not substitute for clinical judgement, local hospital protocols, or individualised patient assessment.
+                Educational resource only — does not substitute for clinical judgement, local hospital protocols, or individualised medical/physiotherapy assessment.
               </p>
             </section>
           </>
         )}
 
-        {/* TAB 4: CLINICAL CHECK (QUIZ) */}
+        {/* TAB 4: CLINICAL / UNDERSTANDING CHECK */}
         {activeTab === 'quiz' && (
           <section className="space-y-4">
             <div className="flex items-center justify-between bg-white border border-[#e2e8f0] rounded-lg px-3.5 py-2.5">
               <div>
                 <div className="text-xs font-semibold text-[#0f172a]">
-                  {isPhysio
-                    ? 'Physiotherapy Clinical Reasoning Check'
-                    : 'Bedside Clinical Reasoning Check'}
+                  {isClinical
+                    ? isPhysio
+                      ? 'Physiotherapy Clinical Reasoning Check'
+                      : 'Bedside Clinical Reasoning Check'
+                    : 'Quick Understanding Check'}
                 </div>
                 <div className="text-[11px] text-[#64748b] mt-0.5">
                   Score:{' '}
@@ -466,7 +531,7 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
                       Q{qIdx + 1}
                     </span>
                     <p className="text-xs font-medium text-[#0f172a] leading-relaxed">
-                      {q.scenario}
+                      {t(q.scenario)}
                     </p>
                   </div>
 
@@ -490,7 +555,7 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
 
                       return (
                         <button
-                          key={opt}
+                          key={optIdx}
                           type="button"
                           onClick={() => onAnswerQuiz(q.id, optIdx)}
                           className={`w-full text-left px-3 py-2 rounded-md border text-xs leading-snug flex items-start gap-2 transition-colors cursor-pointer ${optionStyle}`}
@@ -498,7 +563,7 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
                           <span className="font-mono text-[11px] font-semibold shrink-0 mt-0.5">
                             {String.fromCharCode(65 + optIdx)}.
                           </span>
-                          <span className="flex-1">{opt}</span>
+                          <span className="flex-1">{t(opt)}</span>
                           {answered && isCorrectOpt && (
                             <CheckCircle2 className={`w-4 h-4 ${accentText} shrink-0`} />
                           )}
@@ -513,8 +578,10 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
                   {answered && (
                     <div className="mt-2 pt-2.5 border-t border-[#e2e8f0] space-y-2">
                       <p className="text-xs text-[#334155] leading-relaxed">
-                        <strong className="text-[#0f172a]">Rationale: </strong>
-                        {q.rationale}
+                        <strong className="text-[#0f172a]">
+                          {isClinical ? 'Rationale: ' : 'Why: '}
+                        </strong>
+                        {t(q.rationale)}
                       </p>
                       {relatedLm && (
                         <button
@@ -523,7 +590,7 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
                           className={`inline-flex items-center gap-1.5 text-xs font-medium ${accentText} hover:underline cursor-pointer`}
                         >
                           <Crosshair className="w-3.5 h-3.5" />
-                          Zoom to {relatedLm.label} on plate
+                          Zoom to {t(relatedLm.shortTag)} on diagram
                         </button>
                       )}
                     </div>
