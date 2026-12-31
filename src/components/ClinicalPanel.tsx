@@ -139,7 +139,7 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
         {activeTab === 'overview' && (
           <>
             <section>
-              <h3 className="text-sm font-semibold text-[#0f172a] mb-1.5">What is it?</h3>
+              <h3 className="text-sm font-semibold text-[#0f172a] mb-1.5">In Plain English</h3>
               <p className="text-sm text-[#334155] leading-relaxed">{module.whatIsIt}</p>
             </section>
 
@@ -158,13 +158,13 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
               ))}
             </section>
 
-            {/* Interactive Visual Landmarks List */}
+            {/* Interactive Diagram Labels List */}
             <section>
               <div className="flex items-center justify-between mb-2">
                 <h3 className="text-sm font-semibold text-[#0f172a]">
-                  Interactive Visual Landmarks
+                  Diagram Labels &amp; Key Parts
                 </h3>
-                <span className="text-[11px] text-[#64748b]">Click to zoom on plate</span>
+                <span className="text-[11px] text-[#64748b]">Click to zoom on diagram</span>
               </div>
               <div className="space-y-2">
                 {module.landmarks.map((lm, index) => {
@@ -315,7 +315,7 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
                       <p className="text-xs text-[#334155] mt-1 leading-relaxed">{step.summary}</p>
                       <div className="mt-2 pt-2 border-t border-[#e2e8f0] text-xs text-[#475569] leading-relaxed">
                         <span className={`font-semibold ${accentText}`}>
-                          {isPhysio ? 'Clinical Physiology & Loading: ' : 'Mechanism & Physiology: '}
+                          {isPhysio ? 'Why this matters: ' : 'How this works: '}
                         </span>
                         {step.physiology}
                       </div>

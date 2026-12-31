@@ -29,10 +29,14 @@ export interface AnatomyLandmark {
   label: string;
   shortTag: string;
   category: LandmarkCategory;
-  /** Horizontal coordinate as percentage (0–100) of the 16:9 medical plate */
+  /** Exact anatomical target dot coordinate (0–100%) on the 16:9 diagram */
   x: number;
-  /** Vertical coordinate as percentage (0–100) of the 16:9 medical plate */
   y: number;
+  /** Outer-margin callout label anchor (0–100%) so labels never cover the anatomy */
+  labelX: number;
+  labelY: number;
+  /** Which side of (labelX, labelY) the label extends toward ('left' = right-aligned box left of anchor; 'right' = left-aligned box right of anchor) */
+  labelAlign: 'left' | 'right';
   /** Target camera zoom when focused (default ~1.85) */
   zoom?: number;
   description: string;
