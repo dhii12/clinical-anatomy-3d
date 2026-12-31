@@ -52,7 +52,7 @@ interface VisualMediaViewportProps {
 }
 
 const SVG_W = 1000;
-const SVG_H = 562.5; // Exact 16:9 coordinate space
+const SVG_H = 562.5; // Exact 16:9 diagram coordinate space
 
 function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
@@ -69,22 +69,22 @@ const CALLOUT_STYLES: Record<
   { wrap: string; icon: React.ReactNode; titleColor: string }
 > = {
   info: {
-    wrap: 'bg-slate-900/92 border-sky-400/50 text-slate-100',
+    wrap: 'bg-sky-950/75 border-sky-500/45 text-slate-100',
     icon: <Info className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />,
     titleColor: 'text-sky-300',
   },
   warning: {
-    wrap: 'bg-amber-950/92 border-amber-400/60 text-amber-50',
+    wrap: 'bg-amber-950/75 border-amber-500/50 text-amber-50',
     icon: <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />,
     titleColor: 'text-amber-300',
   },
   danger: {
-    wrap: 'bg-rose-950/95 border-rose-500/80 text-rose-50 shadow-rose-950/60',
+    wrap: 'bg-rose-950/85 border-rose-500/70 text-rose-50',
     icon: <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5 animate-pulse" />,
     titleColor: 'text-rose-300',
   },
   success: {
-    wrap: 'bg-emerald-950/92 border-emerald-400/60 text-emerald-50',
+    wrap: 'bg-emerald-950/75 border-emerald-500/50 text-emerald-50',
     icon: <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />,
     titleColor: 'text-emerald-300',
   },
@@ -150,12 +150,11 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
     [module.landmarks, selectedLandmarkId]
   );
 
-  // Reset image load state cleanly when plate source changes
   useEffect(() => {
     setImgStatus('loading');
   }, [activePlate.imageSrc]);
 
-  // Measure available canvas box and compute exact 16:9 stage fit (prevents any pointer drift)
+  // Measure available canvas box and compute exact 16:9 stage fit
   useEffect(() => {
     const el = canvasWrapRef.current;
     if (!el) return;
@@ -163,9 +162,9 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
     const updateSize = () => {
       const rect = el.getBoundingClientRect();
       const padX = 16;
-      const padY = 14;
+      const padY = 12;
       const availW = Math.max(240, rect.width - padX);
-      const availH = Math.max(140, rect.height - padY);
+      const availH = Math.max(135, rect.height - padY);
       const ratio = 16 / 9;
 
       let width = availW;
@@ -183,14 +182,12 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
     return () => observer.disconnect();
   }, []);
 
-  // Reset zoom/pan gently when switching module
   useEffect(() => {
     setZoom(1);
     setPanX(0);
     setPanY(0);
   }, [module.id]);
 
-  // Animate camera to cameraGoal whenever set
   useEffect(() => {
     if (!cameraGoal) return;
     const targetZoom = clamp(cameraGoal.zoom, 1, 2.75);
@@ -201,7 +198,6 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
     setPanY(clampPan(desiredPanY, targetZoom));
   }, [cameraGoal]);
 
-  // Guided Tour progress bar animation (6.5s per step)
   useEffect(() => {
     if (!isTourPlaying) {
       setTourProgress(0);
@@ -248,7 +244,7 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (zoom <= 1.01) return;
-    if ((e.target as HTMLElement).closest('button')) return;
+    if ((e.target as HTMLElement).closest('button, [data-interactive-label="true"]')) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     setIsDragging(true);
     dragStartRef.current = {
@@ -307,43 +303,37 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
     if (category === 'safety') {
       return {
         stroke: '#fb7185',
-        dotFill: '#f43f5e',
-        badgeBg: 'bg-rose-600',
-        borderAccent: 'border-rose-400/90',
-        ring: 'ring-rose-400/80',
+        fill: '#e11d48',
+        border: '#fb7185',
       };
     }
     if (category === 'device') {
       return isPhysio
         ? {
             stroke: '#818cf8',
-            dotFill: '#6366f1',
-            badgeBg: 'bg-indigo-600',
-            borderAccent: 'border-indigo-400/90',
-            ring: 'ring-indigo-400/80',
+            fill: '#4f46e5',
+            border: '#818cf8',
           }
         : {
             stroke: '#38bdf8',
-            dotFill: '#0284c7',
-            badgeBg: 'bg-sky-600',
-            borderAccent: 'border-sky-400/90',
-            ring: 'ring-sky-400/80',
+            fill: '#0284c7',
+            border: '#38bdf8',
           };
     }
     return {
       stroke: '#2dd4bf',
-      dotFill: '#14b8a6',
-      badgeBg: 'bg-teal-600',
-      borderAccent: 'border-teal-400/90',
-      ring: 'ring-teal-400/80',
+      fill: '#0d9488',
+      border: '#2dd4bf',
     };
   };
 
+  const activeSelectedOnPlate =
+    selectedLandmark && selectedLandmark.plateId === activePlate.id ? selectedLandmark : null;
+
   return (
     <div className="flex flex-col h-full w-full bg-[#0b1220] text-slate-100 select-none overflow-hidden">
-      {/* TOP BAR: Plate Switcher + View Tools */}
+      {/* TOP BAR: Multi-Diagram Switcher + View Tools */}
       <div className="flex items-center justify-between gap-2 px-3 py-2 bg-[#0f172a] border-b border-slate-800 shrink-0 flex-wrap">
-        {/* Multi-Plate Switcher */}
         <div className="flex items-center gap-1.5 flex-wrap">
           {module.plates.map((plate) => {
             const isActive = plate.id === activePlate.id;
@@ -379,7 +369,7 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
                 ? 'bg-slate-800 border-slate-600 text-slate-100'
                 : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
             }`}
-            title={showLabels ? 'Hide diagram leader-line labels' : 'Show diagram leader-line labels'}
+            title={showLabels ? 'Hide diagram labels' : 'Show diagram labels'}
           >
             {showLabels ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
             <span className="hidden sm:inline">{showLabels ? 'Labels On' : 'Labels Off'}</span>
@@ -423,13 +413,12 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
         </div>
       </div>
 
-      {/* MAIN INTERACTIVE DIAGRAM CANVAS */}
+      {/* MAIN DIAGRAM CANVAS — 100% UNOBSTRUCTED (ZERO POPUPS OR BANNERS OVER THE ART!) */}
       <div
         ref={canvasWrapRef}
         onWheel={handleWheel}
         className="relative flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden bg-[radial-gradient(circle_at_center,#132036_0%,#0b1220_75%)]"
       >
-        {/* Exact 16:9 Coordinate-Locked Stage */}
         <div
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -443,7 +432,7 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
             zoom > 1.01 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'
           }`}
         >
-          {/* Transformed Diagram + Non-Covering Leader Lines + Margin Labels */}
+          {/* Transformed Diagram + Proportional SVG Leader Lines & Margin Callouts */}
           <div
             key={activePlate.id}
             className="relative w-full h-full will-change-transform"
@@ -481,7 +470,6 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
               />
             )}
 
-            {/* Clean error fallback if local server was stopped or offline */}
             {imgStatus === 'error' && (
               <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/95 text-center px-6">
                 <AlertTriangle className="w-7 h-7 text-amber-400 mb-2" />
@@ -489,53 +477,75 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
                   Diagram image could not be loaded
                 </div>
                 <p className="text-xs text-slate-400 mt-1 max-w-sm">
-                  If you are viewing a stopped local preview server, refresh the live hosted site or restart the preview server to load all medical diagrams.
+                  Refresh the hosted link or ensure the local preview server is running to load all medical diagrams.
                 </p>
               </div>
             )}
 
-            {/* SVG LEADER-LINE & PINPOINT TARGET OVERLAY (never covers anatomy!) */}
+            {/* PROPORTIONAL SVG ANNOTATIONS — SCALES CLEANLY AT ANY SCREEN WIDTH, NEVER CLIPS! */}
             {showLabels && imgStatus !== 'error' && (
               <svg
                 viewBox={`0 0 ${SVG_W} ${SVG_H}`}
-                className="pointer-events-none absolute inset-0 w-full h-full z-10 overflow-visible"
-                preserveAspectRatio="none"
+                className="absolute inset-0 w-full h-full z-10 pointer-events-none"
+                preserveAspectRatio="xMidYMid meet"
               >
-                {visibleLandmarks.map(({ lm }) => {
+                {visibleLandmarks.map(({ lm, number }) => {
                   const isSelected = lm.id === selectedLandmarkId;
                   const isHighlighted = highlightedLandmarkIds.includes(lm.id);
                   const isHovered = lm.id === hoveredLandmarkId;
                   const active = isSelected || isHovered || isHighlighted;
                   const accent = getCategoryAccent(lm.category);
 
+                  // Target pinpoint dot on the anatomy
                   const x1 = (lm.x / 100) * SVG_W;
                   const y1 = (lm.y / 100) * SVG_H;
-                  const x2 = (lm.labelX / 100) * SVG_W;
-                  const y2 = (lm.labelY / 100) * SVG_H;
 
-                  // Clean textbook elbow bend: short horizontal stem out of label edge, then straight line to anatomical pinpoint
-                  const dx = x1 - x2;
-                  let points = `${x1},${y1} ${x2},${y2}`;
-                  if (lm.labelAlign === 'left' && dx > 28) {
-                    const elbowX = x2 + Math.min(26, dx * 0.25);
-                    points = `${x1},${y1} ${elbowX},${y2} ${x2},${y2}`;
-                  } else if (lm.labelAlign === 'right' && dx < -28) {
-                    const elbowX = x2 + Math.max(-26, dx * 0.25);
-                    points = `${x1},${y1} ${elbowX},${y2} ${x2},${y2}`;
+                  // Proportional SVG label pill (fixed relative to 1000x562.5 artboard -> zero edge clipping on any screen!)
+                  const pillH = 26;
+                  const badgeR = 9;
+                  const textLen = lm.shortTag.length;
+                  const pillW = Math.round(clamp(textLen * 7.2 + 38, 96, 224));
+
+                  const isLeftMargin = lm.labelAlign === 'left';
+                  const rawAnchorX = (lm.labelX / 100) * SVG_W;
+                  const rawCenterY = (lm.labelY / 100) * SVG_H;
+
+                  const boxX = isLeftMargin
+                    ? clamp(rawAnchorX - pillW, 10, SVG_W - pillW - 10)
+                    : clamp(rawAnchorX, 10, SVG_W - pillW - 10);
+                  const boxY = clamp(rawCenterY - pillH / 2, 10, SVG_H - pillH - 10);
+
+                  // Leader line attaches cleanly to the edge of the pill facing the anatomy
+                  const anchorX = isLeftMargin ? boxX + pillW : boxX;
+                  const anchorY = boxY + pillH / 2;
+
+                  const dx = x1 - anchorX;
+                  let points = `${x1},${y1} ${anchorX},${anchorY}`;
+                  if (isLeftMargin && dx > 24) {
+                    const elbowX = anchorX + Math.min(22, dx * 0.25);
+                    points = `${x1},${y1} ${elbowX},${anchorY} ${anchorX},${anchorY}`;
+                  } else if (!isLeftMargin && dx < -24) {
+                    const elbowX = anchorX + Math.max(-22, dx * 0.25);
+                    points = `${x1},${y1} ${elbowX},${anchorY} ${anchorX},${anchorY}`;
                   }
 
-                  const invScale = 1 / Math.pow(zoom, 0.45);
+                  const invScale = 1 / Math.pow(zoom, 0.4);
                   const lineStroke = active ? '#ffffff' : accent.stroke;
-                  const lineOpacity = active ? 0.98 : 0.78;
+
+                  // Badge circle & label text coordinates inside pill
+                  const badgeCx = isLeftMargin ? boxX + pillW - 14 : boxX + 14;
+                  const badgeCy = boxY + pillH / 2;
+                  const textX = isLeftMargin ? boxX + pillW - 28 : boxX + 28;
+                  const textAnchor = isLeftMargin ? 'end' : 'start';
 
                   return (
                     <g key={lm.id}>
-                      {/* Contrast halo under-stroke */}
+                      {/* Contrast dark halo under leader line */}
                       <polyline
                         points={points}
                         fill="none"
-                        stroke="rgba(2, 6, 23, 0.85)"
-                        strokeWidth={4.0 * invScale}
+                        stroke="rgba(2, 6, 23, 0.88)"
+                        strokeWidth={3.8 * invScale}
                         strokeLinecap="round"
                         strokeLinejoin="round"
                       />
@@ -544,150 +554,124 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
                         points={points}
                         fill="none"
                         stroke={lineStroke}
-                        strokeOpacity={lineOpacity}
+                        strokeOpacity={active ? 0.98 : 0.82}
                         strokeWidth={(active ? 2.1 : 1.5) * invScale}
                         strokeLinecap="round"
                         strokeLinejoin="round"
                       />
 
-                      {/* Subtle outer halo at anatomical pinpoint (keeps tissue visible!) */}
-                      <circle
-                        cx={x1}
-                        cy={y1}
-                        r={(active ? 9.5 : 7) * invScale}
-                        fill={accent.dotFill}
-                        fillOpacity={active ? 0.34 : 0.2}
-                        stroke={active ? '#ffffff' : accent.stroke}
-                        strokeWidth={1.3 * invScale}
-                      />
-                      {/* Delicate 3.5px center pinpoint dot */}
-                      <circle
-                        cx={x1}
-                        cy={y1}
-                        r={(active ? 4.2 : 3.2) * invScale}
-                        fill="#ffffff"
-                        stroke={accent.dotFill}
-                        strokeWidth={1.5 * invScale}
-                      />
+                      {/* Tiny pinpoint target dot on the anatomy (never obscures tissue!) */}
+                      <g
+                        data-interactive-label="true"
+                        className="pointer-events-auto cursor-pointer"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectLandmark(lm);
+                        }}
+                        onMouseEnter={() => setHoveredLandmarkId(lm.id)}
+                        onMouseLeave={() => setHoveredLandmarkId(null)}
+                      >
+                        <circle cx={x1} cy={y1} r={16 * invScale} fill="transparent" />
+                        <circle
+                          cx={x1}
+                          cy={y1}
+                          r={(active ? 9 : 6.8) * invScale}
+                          fill={accent.fill}
+                          fillOpacity={active ? 0.35 : 0.22}
+                          stroke={active ? '#ffffff' : accent.stroke}
+                          strokeWidth={1.3 * invScale}
+                        />
+                        <circle
+                          cx={x1}
+                          cy={y1}
+                          r={(active ? 4 : 3.1) * invScale}
+                          fill="#ffffff"
+                          stroke={accent.fill}
+                          strokeWidth={1.5 * invScale}
+                        />
+                      </g>
+
+                      {/* Outer-margin clickable textbook callout pill */}
+                      <g
+                        data-interactive-label="true"
+                        className="pointer-events-auto cursor-pointer"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectLandmark(lm);
+                        }}
+                        onMouseEnter={() => setHoveredLandmarkId(lm.id)}
+                        onMouseLeave={() => setHoveredLandmarkId(null)}
+                      >
+                        <rect
+                          x={boxX}
+                          y={boxY}
+                          width={pillW}
+                          height={pillH}
+                          rx={6}
+                          fill={active ? 'rgba(15, 23, 42, 0.96)' : 'rgba(2, 6, 23, 0.88)'}
+                          stroke={active ? '#ffffff' : accent.border}
+                          strokeOpacity={active ? 1 : 0.72}
+                          strokeWidth={active ? 1.8 : 1.1}
+                        />
+                        {/* Accent edge bar facing the leader line */}
+                        <rect
+                          x={isLeftMargin ? boxX + pillW - 3 : boxX}
+                          y={boxY + 2}
+                          width={3}
+                          height={pillH - 4}
+                          rx={1.5}
+                          fill={accent.fill}
+                        />
+                        {/* Number badge */}
+                        <circle cx={badgeCx} cy={badgeCy} r={badgeR} fill={accent.fill} />
+                        <text
+                          x={badgeCx}
+                          y={badgeCy + 0.5}
+                          textAnchor="middle"
+                          dominantBaseline="central"
+                          fill="#ffffff"
+                          fontSize={10.5}
+                          fontWeight={700}
+                          fontFamily="JetBrains Mono, ui-monospace, monospace"
+                        >
+                          {number}
+                        </text>
+                        {/* Crisp proportional label text */}
+                        <text
+                          x={textX}
+                          y={badgeCy + 0.5}
+                          textAnchor={textAnchor}
+                          dominantBaseline="central"
+                          fill={active ? '#ffffff' : '#f1f5f9'}
+                          fontSize={12.5}
+                          fontWeight={600}
+                          fontFamily="Inter, system-ui, sans-serif"
+                        >
+                          {lm.shortTag}
+                        </text>
+                      </g>
                     </g>
                   );
                 })}
               </svg>
             )}
-
-            {/* Clickable Invisible Hit Targets on Anatomical Pinpoints */}
-            {showLabels &&
-              imgStatus !== 'error' &&
-              visibleLandmarks.map(({ lm }) => (
-                <button
-                  key={`dot-${lm.id}`}
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSelectLandmark(lm);
-                  }}
-                  onMouseEnter={() => setHoveredLandmarkId(lm.id)}
-                  onMouseLeave={() => setHoveredLandmarkId(null)}
-                  style={{
-                    left: `${lm.x}%`,
-                    top: `${lm.y}%`,
-                    width: `${24 / Math.sqrt(zoom)}px`,
-                    height: `${24 / Math.sqrt(zoom)}px`,
-                  }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full z-20 cursor-pointer focus:outline-none"
-                  aria-label={`Focus on ${lm.label}`}
-                  title={lm.label}
-                />
-              ))}
-
-            {/* Outer-Margin Clickable Textbook Callout Labels (ZERO overlap with anatomy!) */}
-            {showLabels &&
-              imgStatus !== 'error' &&
-              visibleLandmarks.map(({ lm, number }) => {
-                const isSelected = lm.id === selectedLandmarkId;
-                const isHighlighted = highlightedLandmarkIds.includes(lm.id);
-                const isHovered = lm.id === hoveredLandmarkId;
-                const accent = getCategoryAccent(lm.category);
-                const labelScale = 1 / Math.pow(zoom, 0.55);
-
-                const isLeftMargin = lm.labelAlign === 'left';
-
-                return (
-                  <div
-                    key={`lbl-${lm.id}`}
-                    className="absolute"
-                    style={{
-                      left: `${lm.labelX}%`,
-                      top: `${lm.labelY}%`,
-                      transform: isLeftMargin
-                        ? 'translate(-100%, -50%)'
-                        : 'translate(0%, -50%)',
-                      zIndex: isSelected ? 35 : isHovered ? 32 : isHighlighted ? 28 : 22,
-                    }}
-                  >
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelectLandmark(lm);
-                      }}
-                      onMouseEnter={() => setHoveredLandmarkId(lm.id)}
-                      onMouseLeave={() => setHoveredLandmarkId(null)}
-                      style={{
-                        transform: `scale(${labelScale})`,
-                        transformOrigin: isLeftMargin ? 'right center' : 'left center',
-                      }}
-                      className={`group flex items-center gap-1.5 rounded-md border bg-slate-950/90 backdrop-blur-xs px-2 py-1 text-slate-100 shadow-lg cursor-pointer whitespace-nowrap ${
-                        isLeftMargin ? 'flex-row-reverse border-r-2' : 'flex-row border-l-2'
-                      } ${
-                        isSelected
-                          ? `border-white ring-2 ${accent.ring} bg-slate-900`
-                          : isHighlighted || isHovered
-                          ? `${accent.borderAccent} bg-slate-900 text-white`
-                          : 'border-slate-700/90 hover:border-slate-400'
-                      }`}
-                      aria-label={`Inspect ${lm.label}`}
-                    >
-                      <span
-                        className={`font-mono text-[10px] font-bold leading-none w-4 h-4 rounded-full text-white inline-flex items-center justify-center shrink-0 ${accent.badgeBg}`}
-                      >
-                        {number}
-                      </span>
-                      <span className="text-[11px] font-semibold tracking-tight leading-none">
-                        {lm.shortTag}
-                      </span>
-                    </button>
-                  </div>
-                );
-              })}
           </div>
+        </div>
+      </div>
 
-          {/* Subtle Plate Title Badge (hidden when clinical callout is open) */}
-          {!activeCallout && (
-            <div className="pointer-events-none absolute top-2 left-2.5 z-20 flex items-center gap-1.5">
-              <span className="px-2 py-0.5 rounded bg-slate-950/75 border border-slate-700/80 text-[10px] font-medium text-slate-200 backdrop-blur-xs">
-                {activePlate.label}
-              </span>
-              {zoom > 1.05 && (
-                <span className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-slate-950/70 border border-slate-700/70 text-[10px] text-slate-400">
-                  Drag to pan
-                </span>
-              )}
-            </div>
-          )}
-
-          {/* Active Clinical Callout / Hazard Overlay (top-right inside plate) */}
+      {/* DEDICATED OFF-IMAGE EXPLANATION / ALERT STRIP (NEVER COVERS THE DIAGRAM!) */}
+      {(activeSelectedOnPlate || activeCallout) && (
+        <div className="bg-[#0d1628] border-t border-slate-800 px-3 py-2 shrink-0 space-y-2">
+          {/* Active Clinical / Red-Flag Callout */}
           {activeCallout && (
             <div
-              className={`absolute top-2.5 right-2.5 z-30 max-w-[290px] sm:max-w-[330px] rounded-lg border px-3 py-2 shadow-xl backdrop-blur-md ${
-                CALLOUT_STYLES[activeCallout.tone].wrap
-              }`}
+              className={`rounded-lg border px-3 py-2 ${CALLOUT_STYLES[activeCallout.tone].wrap}`}
             >
               <div className="flex items-start gap-2">
                 {CALLOUT_STYLES[activeCallout.tone].icon}
                 <div className="flex-1 min-w-0">
                   <div
-                    className={`text-[11px] font-bold leading-snug ${
+                    className={`text-xs font-bold leading-snug ${
                       CALLOUT_STYLES[activeCallout.tone].titleColor
                     }`}
                   >
@@ -709,32 +693,32 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
             </div>
           )}
 
-          {/* Selected Landmark Explanation Popover (bottom-left inside plate) */}
-          {selectedLandmark && selectedLandmark.plateId === activePlate.id && (
-            <div className="absolute bottom-2.5 left-2.5 right-2.5 sm:right-auto sm:max-w-[355px] z-30 rounded-lg bg-slate-950/92 border border-slate-600/80 p-2.5 shadow-2xl backdrop-blur-md">
+          {/* Selected Landmark Plain-English Card */}
+          {activeSelectedOnPlate && (
+            <div className="rounded-lg bg-slate-900/95 border border-slate-700/90 px-3 py-2">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <span
                     className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${
-                      selectedLandmark.category === 'safety'
+                      activeSelectedOnPlate.category === 'safety'
                         ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-                        : selectedLandmark.category === 'device'
+                        : activeSelectedOnPlate.category === 'device'
                         ? isPhysio
                           ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40'
                           : 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
                         : 'bg-teal-500/20 text-teal-300 border border-teal-500/40'
                     }`}
                   >
-                    {selectedLandmark.category === 'safety'
+                    {activeSelectedOnPlate.category === 'safety'
                       ? 'Key Safety Point'
-                      : selectedLandmark.category === 'device'
+                      : activeSelectedOnPlate.category === 'device'
                       ? isPhysio
                         ? 'Rehab Focus'
                         : 'Device Part'
                       : 'Body Part'}
                   </span>
                   <h4 className="text-xs font-bold text-white leading-snug">
-                    {selectedLandmark.label}
+                    {activeSelectedOnPlate.label}
                   </h4>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
@@ -759,27 +743,25 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
                   </button>
                 </div>
               </div>
-
-              <p className="text-[11px] text-slate-200 mt-1.5 leading-relaxed">
-                {selectedLandmark.description}
+              <p className="text-[11px] text-slate-200 mt-1 leading-relaxed">
+                {activeSelectedOnPlate.description}
               </p>
-
-              {selectedLandmark.clinicalPearl && (
-                <div className="mt-2 pt-2 border-t border-slate-700/80 text-[11px] text-amber-200 leading-relaxed flex items-start gap-1.5">
+              {activeSelectedOnPlate.clinicalPearl && (
+                <div className="mt-1.5 pt-1.5 border-t border-slate-800 text-[11px] text-amber-200 leading-snug flex items-start gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
                   <span>
                     <strong className="text-amber-300">Takeaway: </strong>
-                    {selectedLandmark.clinicalPearl}
+                    {activeSelectedOnPlate.clinicalPearl}
                   </span>
                 </div>
               )}
             </div>
           )}
         </div>
-      </div>
+      )}
 
-      {/* BOTTOM STUDIO DOCK: Animated Guided Tour + Quick Focus Presets */}
-      <div className="bg-[#0f172a] border-t border-slate-800 px-3 py-2.5 space-y-2 shrink-0">
+      {/* BOTTOM STUDIO DOCK: Guided Tour + Quick Focus Presets + Caption */}
+      <div className="bg-[#0f172a] border-t border-slate-800 px-3 py-2 space-y-2 shrink-0">
         {isTourPlaying && (
           <div className="h-0.5 w-full bg-slate-800 rounded-full overflow-hidden">
             <div
@@ -789,7 +771,6 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
           </div>
         )}
 
-        {/* Guided Motion Tour Controls + Focus Presets */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 min-w-0">
             <button
@@ -834,7 +815,7 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
                             : 'bg-teal-500 text-white'
                           : 'text-slate-400 hover:bg-slate-700 hover:text-white'
                       }`}
-                      title={`Stage ${st.stepNumber}: ${st.title}`}
+                      title={`Step ${st.stepNumber}: ${st.title}`}
                     >
                       {st.stepNumber}
                     </button>
@@ -852,14 +833,13 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
             </div>
 
             {activeStep && (
-              <span className="hidden xl:inline-block text-[11px] text-slate-300 truncate max-w-[260px]">
+              <span className="hidden xl:inline-block text-[11px] text-slate-300 truncate max-w-[230px]">
                 <span className="text-slate-500 mr-1">Step {activeStep.stepNumber}:</span>
                 {activeStep.title}
               </span>
             )}
           </div>
 
-          {/* Quick Focus Presets */}
           <div className="flex items-center gap-1.5 flex-wrap">
             {module.scenarios.map((sc) => {
               const isSelected = activeScenarioId === sc.id;
@@ -885,8 +865,8 @@ export const VisualMediaViewport: React.FC<VisualMediaViewportProps> = ({
           </div>
         </div>
 
-        {/* Concise Plate Caption */}
         <p className="text-[11px] text-slate-400 leading-snug hidden sm:block">
+          <span className="text-slate-300 font-medium">{activePlate.label}:</span>{' '}
           {activePlate.caption}
         </p>
       </div>
