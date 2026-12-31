@@ -6,51 +6,79 @@ import {
   ClipboardCheck,
   Crosshair,
   HelpCircle,
+  Pause,
+  Play,
   PlayCircle,
   ShieldAlert,
   XCircle,
 } from 'lucide-react';
-import { AnatomyLandmark, DeviceModule } from '../types';
+import { AnatomyLandmark, ClinicalModule } from '../types';
 
 export type StudyTab = 'overview' | 'operate' | 'safety' | 'quiz';
 
 interface ClinicalPanelProps {
-  device: DeviceModule;
+  module: ClinicalModule;
   activeTab: StudyTab;
   onChangeTab: (tab: StudyTab) => void;
   selectedLandmarkId: string | null;
   onSelectLandmark: (landmark: AnatomyLandmark) => void;
   activeStepIndex: number | null;
   onSelectStep: (idx: number) => void;
+  isTourPlaying: boolean;
+  onToggleTourPlay: () => void;
   quizAnswers: Record<string, number>;
   onAnswerQuiz: (questionId: string, optionIndex: number) => void;
-  onResetDeviceQuiz: () => void;
+  onResetModuleQuiz: () => void;
 }
 
 export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
-  device,
+  module,
   activeTab,
   onChangeTab,
   selectedLandmarkId,
   onSelectLandmark,
   activeStepIndex,
   onSelectStep,
+  isTourPlaying,
+  onToggleTourPlay,
   quizAnswers,
   onAnswerQuiz,
-  onResetDeviceQuiz,
+  onResetModuleQuiz,
 }) => {
-  const answeredCount = device.quiz.filter((q) => quizAnswers[q.id] !== undefined).length;
-  const correctCount = device.quiz.filter((q) => quizAnswers[q.id] === q.correctIndex).length;
+  const isPhysio = module.discipline === 'physio';
+  const answeredCount = module.quiz.filter((q) => quizAnswers[q.id] !== undefined).length;
+  const correctCount = module.quiz.filter((q) => quizAnswers[q.id] === q.correctIndex).length;
+
+  const plateShortLabelMap = React.useMemo(() => {
+    const map: Record<string, string> = {};
+    module.plates.forEach((p) => {
+      map[p.id] = p.shortLabel;
+    });
+    return map;
+  }, [module.plates]);
+
+  const accentText = isPhysio ? 'text-[#4338ca]' : 'text-[#0f766e]';
+  const accentSoftBg = isPhysio
+    ? 'bg-indigo-50/75 border-[#4f46e5]'
+    : 'bg-teal-50/75 border-[#0f766e]';
+  const accentBadge = isPhysio
+    ? 'bg-indigo-50 text-[#4338ca] border-indigo-200'
+    : 'bg-teal-50 text-[#0f766e] border-teal-200';
+  const accentSolidBg = isPhysio ? 'bg-[#4f46e5] text-white' : 'bg-[#0f766e] text-white';
 
   const tabs: { id: StudyTab; label: string; icon: React.ReactNode; badge?: string }[] = [
-    { id: 'overview', label: 'Anatomy', icon: <BookOpen className="w-3.5 h-3.5" /> },
-    { id: 'operate', label: 'How It Works', icon: <PlayCircle className="w-3.5 h-3.5" /> },
-    { id: 'safety', label: 'Key Points', icon: <ShieldAlert className="w-3.5 h-3.5" /> },
+    { id: 'overview', label: 'Anatomy', icon: <BookOpen className="w-3.5 h-3.5 shrink-0" /> },
+    {
+      id: 'operate',
+      label: 'Steps',
+      icon: <PlayCircle className="w-3.5 h-3.5 shrink-0" />,
+    },
+    { id: 'safety', label: 'Key Points', icon: <ShieldAlert className="w-3.5 h-3.5 shrink-0" /> },
     {
       id: 'quiz',
       label: 'Check',
-      icon: <HelpCircle className="w-3.5 h-3.5" />,
-      badge: answeredCount > 0 ? `${correctCount}/${device.quiz.length}` : undefined,
+      icon: <HelpCircle className="w-3.5 h-3.5 shrink-0" />,
+      badge: answeredCount > 0 ? `${correctCount}/${module.quiz.length}` : undefined,
     },
   ];
 
@@ -60,13 +88,23 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
       <div className="px-5 pt-4 pb-3 bg-white border-b border-[#e2e8f0]">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h2 className="text-lg font-bold text-[#0f172a] leading-snug">{device.fullName}</h2>
-            <p className="text-xs text-[#475569] mt-0.5">{device.subtitle}</p>
+            <div className="flex items-center gap-2 flex-wrap mb-1">
+              <span
+                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider border ${accentBadge}`}
+              >
+                {isPhysio ? 'Physiotherapy' : 'Nursing'}
+              </span>
+              <span className="text-[11px] text-[#64748b] font-medium">
+                {module.anatomicalRegion}
+              </span>
+            </div>
+            <h2 className="text-lg font-bold text-[#0f172a] leading-snug">{module.fullName}</h2>
+            <p className="text-xs text-[#475569] mt-0.5">{module.subtitle}</p>
           </div>
         </div>
 
         {/* Clean 4-Tab Bar */}
-        <div className="grid grid-cols-4 gap-1 mt-3.5 p-1 bg-[#f1f5f9] rounded-lg border border-[#e2e8f0]">
+        <div className="flex items-center gap-1 mt-3.5 p-1 bg-[#f1f5f9] rounded-lg border border-[#e2e8f0]">
           {tabs.map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -74,16 +112,18 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => onChangeTab(tab.id)}
-                className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                className={`flex-1 flex items-center justify-center gap-1 py-1.5 px-2 rounded-md text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                   active
-                    ? 'bg-white text-[#0f766e] border border-[#cbd5e1] shadow-xs'
+                    ? `bg-white ${accentText} border border-[#cbd5e1] shadow-xs`
                     : 'text-[#475569] hover:text-[#0f172a]'
                 }`}
               >
                 {tab.icon}
                 <span>{tab.label}</span>
                 {tab.badge && (
-                  <span className="font-mono text-[10px] px-1 py-0.2 rounded bg-teal-50 text-[#0f766e] border border-teal-200">
+                  <span
+                    className={`font-mono text-[10px] px-1 py-0.2 rounded border shrink-0 ${accentBadge}`}
+                  >
                     {tab.badge}
                   </span>
                 )}
@@ -100,12 +140,12 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
           <>
             <section>
               <h3 className="text-sm font-semibold text-[#0f172a] mb-1.5">What is it?</h3>
-              <p className="text-sm text-[#334155] leading-relaxed">{device.whatIsIt}</p>
+              <p className="text-sm text-[#334155] leading-relaxed">{module.whatIsIt}</p>
             </section>
 
             {/* Quick Clinical Specs Grid */}
             <section className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {device.quickSpecs.map((spec) => (
+              {module.quickSpecs.map((spec) => (
                 <div
                   key={spec.label}
                   className="bg-white border border-[#e2e8f0] rounded-lg px-3 py-2.5"
@@ -118,22 +158,24 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
               ))}
             </section>
 
-            {/* Interactive 3D Landmarks List */}
+            {/* Interactive Visual Landmarks List */}
             <section>
               <div className="flex items-center justify-between mb-2">
                 <h3 className="text-sm font-semibold text-[#0f172a]">
-                  Interactive 3D Landmarks
+                  Interactive Visual Landmarks
                 </h3>
-                <span className="text-[11px] text-[#64748b]">Click to focus in 3D</span>
+                <span className="text-[11px] text-[#64748b]">Click to zoom on plate</span>
               </div>
               <div className="space-y-2">
-                {device.landmarks.map((lm, index) => {
+                {module.landmarks.map((lm, index) => {
                   const isSelected = lm.id === selectedLandmarkId;
                   const dotColor =
                     lm.category === 'safety'
                       ? 'bg-rose-600'
                       : lm.category === 'device'
-                      ? 'bg-sky-600'
+                      ? isPhysio
+                        ? 'bg-indigo-600'
+                        : 'bg-sky-600'
                       : 'bg-teal-600';
 
                   return (
@@ -143,20 +185,27 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
                       onClick={() => onSelectLandmark(lm)}
                       className={`w-full text-left rounded-lg border px-3 py-2.5 transition-colors cursor-pointer ${
                         isSelected
-                          ? 'bg-teal-50/70 border-[#0f766e]'
+                          ? accentSoftBg
                           : 'bg-white border-[#e2e8f0] hover:border-[#94a3b8]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
                           <span
                             className={`w-5 h-5 rounded text-[11px] font-mono font-semibold text-white inline-flex items-center justify-center shrink-0 ${dotColor}`}
                           >
                             {index + 1}
                           </span>
-                          <span className="text-xs font-semibold text-[#0f172a]">{lm.label}</span>
+                          <span className="text-xs font-semibold text-[#0f172a] truncate">
+                            {lm.label}
+                          </span>
                         </div>
-                        <Crosshair className="w-3.5 h-3.5 text-[#64748b] shrink-0" />
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-[10px] font-medium text-[#64748b] bg-[#f1f5f9] border border-[#e2e8f0] rounded px-1.5 py-0.5">
+                            {plateShortLabelMap[lm.plateId]}
+                          </span>
+                          <Crosshair className="w-3.5 h-3.5 text-[#64748b]" />
+                        </div>
                       </div>
                       <p className="text-xs text-[#475569] mt-1.5 leading-relaxed">
                         {lm.description}
@@ -167,24 +216,31 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
               </div>
             </section>
 
-            {/* Primary Clinical Indications */}
+            {/* Primary Indications / Risk Factors */}
             <section>
-              <h3 className="text-sm font-semibold text-[#0f172a] mb-2">Primary Indications</h3>
+              <h3 className="text-sm font-semibold text-[#0f172a] mb-2">
+                {module.indicationsTitle ?? 'Primary Indications'}
+              </h3>
               <ul className="bg-white border border-[#e2e8f0] rounded-lg divide-y divide-[#f1f5f9]">
-                {device.indications.map((ind) => (
-                  <li key={ind} className="px-3 py-2 text-xs text-[#334155] leading-relaxed flex gap-2">
-                    <span className="text-[#0f766e] font-bold">·</span>
+                {module.indications.map((ind) => (
+                  <li
+                    key={ind}
+                    className="px-3 py-2 text-xs text-[#334155] leading-relaxed flex gap-2"
+                  >
+                    <span className={`${accentText} font-bold`}>·</span>
                     <span>{ind}</span>
                   </li>
                 ))}
               </ul>
             </section>
 
-            {/* Key Device Parts */}
+            {/* Key Structures / Device Parts */}
             <section>
-              <h3 className="text-sm font-semibold text-[#0f172a] mb-2">Key Device Components</h3>
+              <h3 className="text-sm font-semibold text-[#0f172a] mb-2">
+                {module.componentsTitle ?? 'Key Device Components'}
+              </h3>
               <div className="space-y-2">
-                {device.components.map((comp) => (
+                {module.components.map((comp) => (
                   <div
                     key={comp.name}
                     className="bg-white border border-[#e2e8f0] rounded-lg px-3 py-2.5"
@@ -198,14 +254,33 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
           </>
         )}
 
-        {/* TAB 2: HOW IT OPERATES (Synced 3D Step-by-Step Walkthrough) */}
+        {/* TAB 2: HOW IT OPERATES / PATHOLOGY & REHAB WALKTHROUGH */}
         {activeTab === 'operate' && (
           <section className="space-y-3">
-            <div className="bg-white border border-[#e2e8f0] rounded-lg px-3.5 py-2.5 text-xs text-[#475569]">
-              Select any stage below to move the 3D camera directly to that anatomical view and activate the matching live simulation.
+            <div className="flex items-center justify-between gap-2 bg-white border border-[#e2e8f0] rounded-lg px-3.5 py-2.5">
+              <p className="text-xs text-[#475569] leading-snug">
+                Click any stage to switch plates and zoom directly onto that clinical focus, or auto-play the guided walkthrough.
+              </p>
+              <button
+                type="button"
+                onClick={onToggleTourPlay}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold shrink-0 cursor-pointer transition-opacity hover:opacity-90 ${accentSolidBg}`}
+              >
+                {isTourPlaying ? (
+                  <>
+                    <Pause className="w-3.5 h-3.5" />
+                    <span>Pause</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-3.5 h-3.5" />
+                    <span>Play Tour</span>
+                  </>
+                )}
+              </button>
             </div>
 
-            {device.operationSteps.map((step, idx) => {
+            {module.operationSteps.map((step, idx) => {
               const isActive = activeStepIndex === idx;
               return (
                 <button
@@ -214,7 +289,7 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
                   onClick={() => onSelectStep(idx)}
                   className={`w-full text-left rounded-lg border p-3.5 transition-colors cursor-pointer ${
                     isActive
-                      ? 'bg-teal-50/75 border-[#0f766e]'
+                      ? accentSoftBg
                       : 'bg-white border-[#e2e8f0] hover:border-[#94a3b8]'
                   }`}
                 >
@@ -222,19 +297,26 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
                     <span
                       className={`w-6 h-6 rounded-md font-mono text-xs font-semibold inline-flex items-center justify-center shrink-0 mt-0.5 ${
                         isActive
-                          ? 'bg-[#0f766e] text-white'
+                          ? accentSolidBg
                           : 'bg-[#f1f5f9] text-[#334155] border border-[#cbd5e1]'
                       }`}
                     >
                       {step.stepNumber}
                     </span>
                     <div className="flex-1 min-w-0">
-                      <h4 className="text-sm font-semibold text-[#0f172a] leading-snug">
-                        {step.title}
-                      </h4>
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="text-sm font-semibold text-[#0f172a] leading-snug">
+                          {step.title}
+                        </h4>
+                        <span className="text-[10px] font-medium text-[#64748b] bg-[#f1f5f9] border border-[#e2e8f0] rounded px-1.5 py-0.5 shrink-0">
+                          {plateShortLabelMap[step.plateId]}
+                        </span>
+                      </div>
                       <p className="text-xs text-[#334155] mt-1 leading-relaxed">{step.summary}</p>
                       <div className="mt-2 pt-2 border-t border-[#e2e8f0] text-xs text-[#475569] leading-relaxed">
-                        <span className="font-semibold text-[#0f766e]">Mechanism &amp; Physiology: </span>
+                        <span className={`font-semibold ${accentText}`}>
+                          {isPhysio ? 'Clinical Physiology & Loading: ' : 'Mechanism & Physiology: '}
+                        </span>
                         {step.physiology}
                       </div>
                     </div>
@@ -251,15 +333,17 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
             {/* Golden Rules */}
             <section>
               <div className="flex items-center gap-1.5 mb-2">
-                <ClipboardCheck className="w-4 h-4 text-[#0f766e]" />
+                <ClipboardCheck className={`w-4 h-4 ${accentText}`} />
                 <h3 className="text-sm font-semibold text-[#0f172a]">
                   Golden Rules to Remember
                 </h3>
               </div>
               <div className="bg-white border border-[#e2e8f0] rounded-lg divide-y divide-[#f1f5f9]">
-                {device.goldenRules.map((rule, i) => (
+                {module.goldenRules.map((rule, i) => (
                   <div key={rule} className="px-3.5 py-2.5 flex items-start gap-2.5">
-                    <span className="font-mono text-[11px] font-semibold text-[#0f766e] bg-teal-50 border border-teal-200 rounded px-1.5 py-0.5 shrink-0">
+                    <span
+                      className={`font-mono text-[11px] font-semibold border rounded px-1.5 py-0.5 shrink-0 ${accentBadge}`}
+                    >
                       0{i + 1}
                     </span>
                     <p className="text-xs text-[#1e293b] leading-relaxed">{rule}</p>
@@ -268,13 +352,13 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
               </div>
             </section>
 
-            {/* Routine Bedside Checks */}
+            {/* Routine Monitoring / Physio Assessment */}
             <section>
               <h3 className="text-sm font-semibold text-[#0f172a] mb-2">
-                Routine Bedside Monitoring
+                {module.routineChecksTitle ?? 'Routine Bedside Monitoring'}
               </h3>
               <div className="space-y-2">
-                {device.routineChecks.map((check) => (
+                {module.routineChecks.map((check) => (
                   <div
                     key={check.title}
                     className="bg-white border border-[#e2e8f0] rounded-lg px-3.5 py-2.5"
@@ -295,14 +379,14 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
                 </h3>
               </div>
               <div className="space-y-2.5">
-                {device.redFlags.map((flag) => (
+                {module.redFlags.map((flag) => (
                   <div
                     key={flag.title}
                     className="bg-rose-50/70 border border-rose-200 rounded-lg p-3.5"
                   >
                     <h4 className="text-xs font-bold text-[#9f1239]">{flag.title}</h4>
                     <p className="text-xs text-[#334155] mt-1 leading-relaxed">
-                      <strong className="text-[#0f172a]">Recognize: </strong>
+                      <strong className="text-[#0f172a]">Recognise: </strong>
                       {flag.presentation}
                     </p>
                     <p className="text-xs text-[#881337] mt-1.5 pt-1.5 border-t border-rose-200/80 leading-relaxed">
@@ -313,6 +397,24 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
                 ))}
               </div>
             </section>
+
+            {/* Clinical References & Educational Notice */}
+            <section className="bg-white border border-[#e2e8f0] rounded-lg p-3.5 space-y-2">
+              <h3 className="text-xs font-semibold text-[#0f172a]">
+                Evidence Base &amp; Clinical References
+              </h3>
+              <ul className="space-y-1 text-[11px] text-[#475569] leading-snug">
+                {module.sources.map((src) => (
+                  <li key={src} className="flex gap-1.5">
+                    <span className="text-[#94a3b8]">•</span>
+                    <span>{src}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-[10px] text-[#64748b] pt-2 border-t border-[#f1f5f9] leading-relaxed">
+                Educational study resource only — does not substitute for clinical judgement, local hospital protocols, or individualised patient assessment.
+              </p>
+            </section>
           </>
         )}
 
@@ -322,16 +424,22 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
             <div className="flex items-center justify-between bg-white border border-[#e2e8f0] rounded-lg px-3.5 py-2.5">
               <div>
                 <div className="text-xs font-semibold text-[#0f172a]">
-                  Bedside Clinical Reasoning Check
+                  {isPhysio
+                    ? 'Physiotherapy Clinical Reasoning Check'
+                    : 'Bedside Clinical Reasoning Check'}
                 </div>
                 <div className="text-[11px] text-[#64748b] mt-0.5">
-                  Score: <span className="font-mono font-semibold text-[#0f766e]">{correctCount}/{device.quiz.length}</span> answered ({answeredCount} completed)
+                  Score:{' '}
+                  <span className={`font-mono font-semibold ${accentText}`}>
+                    {correctCount}/{module.quiz.length}
+                  </span>{' '}
+                  answered ({answeredCount} completed)
                 </div>
               </div>
               {answeredCount > 0 && (
                 <button
                   type="button"
-                  onClick={onResetDeviceQuiz}
+                  onClick={onResetModuleQuiz}
                   className="text-xs font-medium text-[#475569] hover:text-[#0f172a] border border-[#cbd5e1] rounded px-2.5 py-1 bg-[#f8fafc] cursor-pointer"
                 >
                   Retry
@@ -339,11 +447,11 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
               )}
             </div>
 
-            {device.quiz.map((q, qIdx) => {
+            {module.quiz.map((q, qIdx) => {
               const chosen = quizAnswers[q.id];
               const answered = chosen !== undefined;
               const relatedLm = q.relatedLandmarkId
-                ? device.landmarks.find((l) => l.id === q.relatedLandmarkId)
+                ? module.landmarks.find((l) => l.id === q.relatedLandmarkId)
                 : undefined;
 
               return (
@@ -352,7 +460,9 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
                   className="bg-white border border-[#e2e8f0] rounded-lg p-3.5 space-y-2.5"
                 >
                   <div className="flex items-start gap-2">
-                    <span className="font-mono text-[11px] font-semibold text-[#0f766e] bg-teal-50 border border-teal-200 rounded px-1.5 py-0.5 shrink-0">
+                    <span
+                      className={`font-mono text-[11px] font-semibold border rounded px-1.5 py-0.5 shrink-0 ${accentBadge}`}
+                    >
                       Q{qIdx + 1}
                     </span>
                     <p className="text-xs font-medium text-[#0f172a] leading-relaxed">
@@ -368,7 +478,9 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
                         'bg-[#f8fafc] border-[#e2e8f0] text-[#334155] hover:border-[#94a3b8]';
                       if (answered) {
                         if (isCorrectOpt) {
-                          optionStyle = 'bg-teal-50 border-[#0f766e] text-[#0f172a] font-medium';
+                          optionStyle = isPhysio
+                            ? 'bg-indigo-50 border-[#4f46e5] text-[#0f172a] font-medium'
+                            : 'bg-teal-50 border-[#0f766e] text-[#0f172a] font-medium';
                         } else if (isThisSelected && !isCorrectOpt) {
                           optionStyle = 'bg-rose-50 border-[#e11d48] text-[#9f1239]';
                         } else {
@@ -388,7 +500,7 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
                           </span>
                           <span className="flex-1">{opt}</span>
                           {answered && isCorrectOpt && (
-                            <CheckCircle2 className="w-4 h-4 text-[#0f766e] shrink-0" />
+                            <CheckCircle2 className={`w-4 h-4 ${accentText} shrink-0`} />
                           )}
                           {answered && isThisSelected && !isCorrectOpt && (
                             <XCircle className="w-4 h-4 text-[#e11d48] shrink-0" />
@@ -408,10 +520,10 @@ export const ClinicalPanel: React.FC<ClinicalPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => onSelectLandmark(relatedLm)}
-                          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0f766e] hover:text-[#0d645d] cursor-pointer"
+                          className={`inline-flex items-center gap-1.5 text-xs font-medium ${accentText} hover:underline cursor-pointer`}
                         >
                           <Crosshair className="w-3.5 h-3.5" />
-                          Inspect {relatedLm.label} in 3D
+                          Zoom to {relatedLm.label} on plate
                         </button>
                       )}
                     </div>

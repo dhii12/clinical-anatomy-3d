@@ -1,72 +1,49 @@
-export type DeviceId = 'icc' | 'tracheostomy' | 'ng-tube' | 'pigtail' | 'epidural';
+export type DisciplineId = 'physio' | 'nursing';
 
-export type Vec3 = [number, number, number];
+export type ModuleId =
+  | 'achilles-tendinosis'
+  | 'icc'
+  | 'tracheostomy'
+  | 'ng-tube'
+  | 'pigtail'
+  | 'epidural';
 
 export type LandmarkCategory = 'anatomy' | 'device' | 'safety';
 
+export type CalloutTone = 'info' | 'warning' | 'danger' | 'success';
+
+export interface VisualPlate {
+  id: string;
+  label: string;
+  shortLabel: string;
+  imageSrc: string;
+  /** Optional drop-in MP4/WebM clip path if generated via Veo / external video later */
+  videoSrc?: string;
+  alt: string;
+  caption: string;
+}
+
 export interface AnatomyLandmark {
   id: string;
+  plateId: string;
   label: string;
   shortTag: string;
   category: LandmarkCategory;
-  position: Vec3;
-  cameraPos: Vec3;
-  cameraTarget: Vec3;
+  /** Horizontal coordinate as percentage (0–100) of the 16:9 medical plate */
+  x: number;
+  /** Vertical coordinate as percentage (0–100) of the 16:9 medical plate */
+  y: number;
+  /** Target camera zoom when focused (default ~1.85) */
+  zoom?: number;
   description: string;
   clinicalPearl?: string;
 }
 
-export interface SimState {
-  // Universal
-  cutaway: number; // 0 (solid superficial tissues) to 1 (fully translucent / cutaway)
-
-  // ICC
-  iccPathology: 'pneumothorax' | 'effusion';
-  iccBreathing: boolean;
-  iccSafeTriangle: boolean;
-  iccClamped: boolean;
-
-  // Tracheostomy
-  trachCuffInflated: boolean;
-  trachInnerCannulaOut: boolean;
-  trachAirflow: boolean;
-
-  // NG Tube
-  ngMode: 'feeding' | 'decompression';
-  ngTracePath: boolean;
-  ngShowPhCheck: boolean;
-
-  // Pigtail
-  pigtailLocked: boolean;
-  pigtailTapOpen: boolean;
-
-  // Epidural
-  epiduralPhase: 0 | 1 | 2 | 3; // 0: anatomy, 1: needle in lig. flavum, 2: loss of resistance, 3: catheter & infusion
-  epiduralBoneCutaway: boolean;
+export interface StateCallout {
+  title: string;
+  detail: string;
+  tone: CalloutTone;
 }
-
-export const DEFAULT_SIM_STATE: SimState = {
-  cutaway: 0.45,
-
-  iccPathology: 'pneumothorax',
-  iccBreathing: true,
-  iccSafeTriangle: true,
-  iccClamped: false,
-
-  trachCuffInflated: true,
-  trachInnerCannulaOut: false,
-  trachAirflow: true,
-
-  ngMode: 'feeding',
-  ngTracePath: true,
-  ngShowPhCheck: true,
-
-  pigtailLocked: true,
-  pigtailTapOpen: true,
-
-  epiduralPhase: 3,
-  epiduralBoneCutaway: true,
-};
 
 export interface OperationStep {
   id: string;
@@ -74,10 +51,24 @@ export interface OperationStep {
   title: string;
   summary: string;
   physiology: string;
-  cameraPos: Vec3;
-  cameraTarget: Vec3;
+  plateId: string;
+  focusX: number;
+  focusY: number;
+  zoom: number;
   highlightLandmarkIds: string[];
-  simOverrides?: Partial<SimState>;
+  stateCallout?: StateCallout;
+}
+
+export interface ScenarioPreset {
+  id: string;
+  label: string;
+  plateId: string;
+  focusX: number;
+  focusY: number;
+  zoom: number;
+  highlightLandmarkIds: string[];
+  callout: StateCallout;
+  isHazard?: boolean;
 }
 
 export interface BedsideCheck {
@@ -100,22 +91,28 @@ export interface QuizQuestion {
   relatedLandmarkId?: string;
 }
 
-export interface DeviceModule {
-  id: DeviceId;
+export interface ClinicalModule {
+  id: ModuleId;
+  discipline: DisciplineId;
+  badgeText?: string;
   shortName: string;
   fullName: string;
   subtitle: string;
   anatomicalRegion: string;
-  defaultCameraPos: Vec3;
-  defaultCameraTarget: Vec3;
   whatIsIt: string;
+  plates: VisualPlate[];
   quickSpecs: { label: string; value: string }[];
+  indicationsTitle?: string;
   indications: string[];
+  componentsTitle?: string;
   components: { name: string; role: string }[];
   landmarks: AnatomyLandmark[];
   operationSteps: OperationStep[];
+  scenarios: ScenarioPreset[];
+  routineChecksTitle?: string;
   routineChecks: BedsideCheck[];
   goldenRules: string[];
   redFlags: RedFlagItem[];
   quiz: QuizQuestion[];
+  sources: string[];
 }

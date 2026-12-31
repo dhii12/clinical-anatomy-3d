@@ -1,27 +1,32 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  CircleDot,
+  Dumbbell,
+  Footprints,
   GitCompare,
+  Layers,
   Menu,
   Stethoscope,
-  Wind,
-  Utensils,
-  CircleDot,
   Syringe,
+  Utensils,
+  Wind,
   X,
 } from 'lucide-react';
-import { DEVICE_MODULES } from './data/devices';
+import { ALL_MODULES, getModuleById, getModulesByDiscipline } from './data';
 import {
   AnatomyLandmark,
-  DEFAULT_SIM_STATE,
-  DeviceId,
-  SimState,
+  DisciplineId,
+  ModuleId,
+  ScenarioPreset,
+  StateCallout,
 } from './types';
-import { AnatomyViewport, CameraGoal } from './components/AnatomyViewport';
+import { CameraFocusGoal, VisualMediaViewport } from './components/VisualMediaViewport';
 import { ClinicalPanel, StudyTab } from './components/ClinicalPanel';
 import { QuickCompareModal } from './components/QuickCompareModal';
 
-const DEVICE_ICONS: Record<DeviceId, React.ReactNode> = {
+const MODULE_ICONS: Record<ModuleId, React.ReactNode> = {
+  'achilles-tendinosis': <Footprints className="w-4 h-4" />,
   icc: <Activity className="w-4 h-4" />,
   tracheostomy: <Wind className="w-4 h-4" />,
   'ng-tube': <Utensils className="w-4 h-4" />,
@@ -29,40 +34,58 @@ const DEVICE_ICONS: Record<DeviceId, React.ReactNode> = {
   epidural: <Syringe className="w-4 h-4" />,
 };
 
-const VALID_DEVICE_IDS: DeviceId[] = ['icc', 'tracheostomy', 'ng-tube', 'pigtail', 'epidural'];
-
-function getInitialDeviceId(): DeviceId {
-  if (typeof window === 'undefined') return 'icc';
-  const param = new URLSearchParams(window.location.search).get('device') as DeviceId | null;
-  return param && VALID_DEVICE_IDS.includes(param) ? param : 'icc';
+function getInitialModuleId(): ModuleId {
+  if (typeof window === 'undefined') return 'achilles-tendinosis';
+  const params = new URLSearchParams(window.location.search);
+  const requested = params.get('module') ?? params.get('device');
+  const match = getModuleById(requested);
+  return match ? match.id : 'achilles-tendinosis';
 }
 
 export function App() {
-  const [activeDeviceId, setActiveDeviceId] = useState<DeviceId>(getInitialDeviceId);
+  const initialModule = useMemo(() => {
+    const id = getInitialModuleId();
+    return getModuleById(id) ?? ALL_MODULES[0];
+  }, []);
+
+  const [activeDiscipline, setActiveDiscipline] = useState<DisciplineId>(
+    initialModule.discipline
+  );
+  const [activeModuleId, setActiveModuleId] = useState<ModuleId>(initialModule.id);
+  const [activePlateId, setActivePlateId] = useState<string>(initialModule.plates[0].id);
   const [activeTab, setActiveTab] = useState<StudyTab>('overview');
-  const [sim, setSim] = useState<SimState>(DEFAULT_SIM_STATE);
   const [selectedLandmarkId, setSelectedLandmarkId] = useState<string | null>(null);
   const [activeStepIndex, setActiveStepIndex] = useState<number | null>(null);
-  const [cameraGoal, setCameraGoal] = useState<CameraGoal | null>(null);
+  const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
+  const [activeCallout, setActiveCallout] = useState<StateCallout | null>(null);
+  const [cameraGoal, setCameraGoal] = useState<CameraFocusGoal | null>(null);
+  const [isTourPlaying, setIsTourPlaying] = useState<boolean>(false);
   const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
-  const [compareOpen, setCompareOpen] = useState(false);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState<boolean>(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
 
-  const activeDevice = useMemo(
-    () => DEVICE_MODULES.find((d) => d.id === activeDeviceId) ?? DEVICE_MODULES[0],
-    [activeDeviceId]
+  const activeModule = useMemo(
+    () => getModuleById(activeModuleId) ?? ALL_MODULES[0],
+    [activeModuleId]
   );
 
+  const disciplineModules = useMemo(
+    () => getModulesByDiscipline(activeDiscipline),
+    [activeDiscipline]
+  );
+
+  const isPhysio = activeModule.discipline === 'physio';
+
   const totalQuestions = useMemo(
-    () => DEVICE_MODULES.reduce((sum, d) => sum + d.quiz.length, 0),
+    () => ALL_MODULES.reduce((sum, m) => sum + m.quiz.length, 0),
     []
   );
 
   const totalCorrect = useMemo(
     () =>
-      DEVICE_MODULES.reduce(
-        (sum, d) =>
-          sum + d.quiz.filter((q) => quizAnswers[q.id] === q.correctIndex).length,
+      ALL_MODULES.reduce(
+        (sum, m) =>
+          sum + m.quiz.filter((q) => quizAnswers[q.id] === q.correctIndex).length,
         0
       ),
     [quizAnswers]
@@ -70,67 +93,169 @@ export function App() {
 
   const highlightedLandmarkIds = useMemo(() => {
     if (activeStepIndex !== null) {
-      return activeDevice.operationSteps[activeStepIndex]?.highlightLandmarkIds ?? [];
+      return activeModule.operationSteps[activeStepIndex]?.highlightLandmarkIds ?? [];
+    }
+    if (activeScenarioId !== null) {
+      return (
+        activeModule.scenarios.find((s) => s.id === activeScenarioId)?.highlightLandmarkIds ?? []
+      );
     }
     return [];
-  }, [activeDevice, activeStepIndex]);
+  }, [activeModule, activeStepIndex, activeScenarioId]);
 
-  const handleSelectDevice = (id: DeviceId) => {
-    setActiveDeviceId(id);
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      url.searchParams.set('device', id);
-      window.history.replaceState({}, '', url.toString());
-    }
+  const applyStepFocus = useCallback(
+    (idx: number) => {
+      const step = activeModule.operationSteps[idx];
+      if (!step) return;
+      setActiveStepIndex(idx);
+      setActiveScenarioId(null);
+      setActivePlateId(step.plateId);
+      setSelectedLandmarkId(step.highlightLandmarkIds[0] ?? null);
+      setActiveCallout(step.stateCallout ?? null);
+      setCameraGoal({
+        plateId: step.plateId,
+        focusX: step.focusX,
+        focusY: step.focusY,
+        zoom: step.zoom,
+        nonce: Date.now(),
+      });
+    },
+    [activeModule]
+  );
+
+  // Auto-advance guided storyboard tour every 6.5s
+  useEffect(() => {
+    if (!isTourPlaying) return;
+    const total = activeModule.operationSteps.length;
+    if (total === 0) return;
+
+    const timer = window.setInterval(() => {
+      setActiveStepIndex((prev) => {
+        const nextIdx = prev === null ? 0 : (prev + 1) % total;
+        const step = activeModule.operationSteps[nextIdx];
+        if (step) {
+          setActiveScenarioId(null);
+          setActivePlateId(step.plateId);
+          setSelectedLandmarkId(step.highlightLandmarkIds[0] ?? null);
+          setActiveCallout(step.stateCallout ?? null);
+          setCameraGoal({
+            plateId: step.plateId,
+            focusX: step.focusX,
+            focusY: step.focusY,
+            zoom: step.zoom,
+            nonce: Date.now(),
+          });
+        }
+        return nextIdx;
+      });
+    }, 6500);
+
+    return () => window.clearInterval(timer);
+  }, [isTourPlaying, activeModule]);
+
+  const handleSelectModule = (id: ModuleId) => {
+    const mod = getModuleById(id);
+    if (!mod) return;
+    setActiveDiscipline(mod.discipline);
+    setActiveModuleId(mod.id);
+    setActivePlateId(mod.plates[0].id);
     setSelectedLandmarkId(null);
     setActiveStepIndex(null);
+    setActiveScenarioId(null);
+    setActiveCallout(null);
     setCameraGoal(null);
-    // Reset hazard demos gently when switching modules
-    setSim((prev) => ({
-      ...prev,
-      iccClamped: false,
-    }));
+    setIsTourPlaying(false);
     setMobileNavOpen(false);
+
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('module', mod.id);
+      url.searchParams.delete('device');
+      window.history.replaceState({}, '', url.toString());
+    }
   };
 
-  const handleUpdateSim = (patch: Partial<SimState>) => {
-    setSim((prev) => ({ ...prev, ...patch }));
+  const handleSwitchDiscipline = (discipline: DisciplineId) => {
+    setActiveDiscipline(discipline);
+    const list = getModulesByDiscipline(discipline);
+    if (list.length > 0 && activeModule.discipline !== discipline) {
+      handleSelectModule(list[0].id);
+    }
+  };
+
+  const handleChangePlate = (plateId: string) => {
+    setIsTourPlaying(false);
+    setActivePlateId(plateId);
+    setActiveScenarioId(null);
+    setActiveCallout(null);
+    setSelectedLandmarkId((prev) => {
+      if (!prev) return null;
+      const lm = activeModule.landmarks.find((l) => l.id === prev);
+      return lm && lm.plateId === plateId ? prev : null;
+    });
   };
 
   const handleSelectLandmark = (landmark: AnatomyLandmark | null) => {
+    setIsTourPlaying(false);
     if (!landmark) {
       setSelectedLandmarkId(null);
       return;
     }
     setSelectedLandmarkId(landmark.id);
+    setActivePlateId(landmark.plateId);
+    setActiveStepIndex(null);
+    setActiveScenarioId(null);
     setCameraGoal({
-      position: landmark.cameraPos,
-      target: landmark.cameraTarget,
+      plateId: landmark.plateId,
+      focusX: landmark.x,
+      focusY: landmark.y,
+      zoom: landmark.zoom ?? 1.9,
       nonce: Date.now(),
     });
   };
 
   const handleSelectStep = (idx: number) => {
-    const step = activeDevice.operationSteps[idx];
-    if (!step) return;
-    setActiveStepIndex(idx);
-    setSelectedLandmarkId(step.highlightLandmarkIds[0] ?? null);
-    if (step.simOverrides) {
-      setSim((prev) => ({ ...prev, ...step.simOverrides }));
-    }
+    setIsTourPlaying(false);
+    applyStepFocus(idx);
+  };
+
+  const handleSelectScenario = (scenario: ScenarioPreset) => {
+    setIsTourPlaying(false);
+    setActiveScenarioId(scenario.id);
+    setActiveStepIndex(null);
+    setActivePlateId(scenario.plateId);
+    setSelectedLandmarkId(null);
+    setActiveCallout(scenario.callout);
     setCameraGoal({
-      position: step.cameraPos,
-      target: step.cameraTarget,
+      plateId: scenario.plateId,
+      focusX: scenario.focusX,
+      focusY: scenario.focusY,
+      zoom: scenario.zoom,
       nonce: Date.now(),
     });
   };
 
+  const handleToggleTourPlay = () => {
+    if (isTourPlaying) {
+      setIsTourPlaying(false);
+    } else {
+      const startIdx = activeStepIndex !== null ? activeStepIndex : 0;
+      applyStepFocus(startIdx);
+      setIsTourPlaying(true);
+    }
+  };
+
   const handleResetView = () => {
+    setIsTourPlaying(false);
     setSelectedLandmarkId(null);
     setActiveStepIndex(null);
+    setActiveScenarioId(null);
+    setActiveCallout(null);
     setCameraGoal({
-      position: activeDevice.defaultCameraPos,
-      target: activeDevice.defaultCameraTarget,
+      plateId: activePlateId,
+      focusX: 50,
+      focusY: 50,
+      zoom: 1,
       nonce: Date.now(),
     });
   };
@@ -139,10 +264,10 @@ export function App() {
     setQuizAnswers((prev) => ({ ...prev, [questionId]: optionIndex }));
   };
 
-  const handleResetDeviceQuiz = () => {
+  const handleResetModuleQuiz = () => {
     setQuizAnswers((prev) => {
       const next = { ...prev };
-      activeDevice.quiz.forEach((q) => {
+      activeModule.quiz.forEach((q) => {
         delete next[q.id];
       });
       return next;
@@ -152,16 +277,24 @@ export function App() {
   const sidebarContent = (
     <div className="flex flex-col h-full bg-white border-r border-[#cbd5e1]">
       {/* Brand Header */}
-      <div className="px-4 py-4 border-b border-[#e2e8f0] flex items-center justify-between">
+      <div className="px-4 py-3.5 border-b border-[#e2e8f0] flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-md bg-[#0f766e] text-white flex items-center justify-center shrink-0">
-            <Stethoscope className="w-4 h-4" />
+          <div
+            className={`w-8 h-8 rounded-md text-white flex items-center justify-center shrink-0 transition-colors ${
+              isPhysio ? 'bg-[#4f46e5]' : 'bg-[#0f766e]'
+            }`}
+          >
+            {isPhysio ? (
+              <Dumbbell className="w-4 h-4" />
+            ) : (
+              <Stethoscope className="w-4 h-4" />
+            )}
           </div>
           <div>
             <h1 className="text-sm font-bold text-[#0f172a] leading-tight">
-              Clinical Anatomy 3D
+              Clinical Visual Atlas
             </h1>
-            <p className="text-[11px] text-[#64748b]">Tubes, Drains &amp; Catheters</p>
+            <p className="text-[11px] text-[#64748b]">Photorealistic Anatomy Guide</p>
           </div>
         </div>
         <button
@@ -174,40 +307,98 @@ export function App() {
         </button>
       </div>
 
-      {/* 5 Device Modules List */}
-      <nav className="flex-1 overflow-y-auto p-3 space-y-1" aria-label="Clinical device modules">
-        {DEVICE_MODULES.map((mod) => {
-          const isActive = mod.id === activeDevice.id;
+      {/* Discipline Switcher: Physiotherapy vs Nursing */}
+      <div className="px-3 pt-3 pb-2 border-b border-[#f1f5f9]">
+        <div className="grid grid-cols-2 gap-1 p-1 bg-[#f1f5f9] rounded-lg border border-[#e2e8f0]">
+          <button
+            type="button"
+            onClick={() => handleSwitchDiscipline('physio')}
+            className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+              activeDiscipline === 'physio'
+                ? 'bg-white text-[#4338ca] border border-[#c7d2fe] shadow-xs'
+                : 'text-[#475569] hover:text-[#0f172a]'
+            }`}
+          >
+            <Dumbbell className="w-3.5 h-3.5" />
+            <span>Physio</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSwitchDiscipline('nursing')}
+            className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+              activeDiscipline === 'nursing'
+                ? 'bg-white text-[#0f766e] border border-[#99f6e4] shadow-xs'
+                : 'text-[#475569] hover:text-[#0f172a]'
+            }`}
+          >
+            <Stethoscope className="w-3.5 h-3.5" />
+            <span>Nursing</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Modules List for Active Discipline */}
+      <nav
+        className="flex-1 overflow-y-auto p-3 space-y-1.5"
+        aria-label="Clinical modules"
+      >
+        <div className="px-1 pb-1 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[#64748b]">
+          <span>
+            {activeDiscipline === 'physio' ? 'Physiotherapy Modules' : 'Nursing Procedures'}
+          </span>
+          <span className="font-mono">{disciplineModules.length}</span>
+        </div>
+
+        {disciplineModules.map((mod) => {
+          const isActive = mod.id === activeModule.id;
           const modCorrect = mod.quiz.filter((q) => quizAnswers[q.id] === q.correctIndex).length;
           const modAnswered = mod.quiz.filter((q) => quizAnswers[q.id] !== undefined).length;
+          const modIsPhysio = mod.discipline === 'physio';
 
           return (
             <button
               key={mod.id}
               type="button"
-              onClick={() => handleSelectDevice(mod.id)}
+              onClick={() => handleSelectModule(mod.id)}
               className={`w-full text-left px-3 py-2.5 rounded-md border transition-colors cursor-pointer ${
                 isActive
-                  ? 'bg-teal-50/80 border-[#0f766e] text-[#0f172a]'
+                  ? modIsPhysio
+                    ? 'bg-indigo-50/85 border-[#4f46e5] text-[#0f172a]'
+                    : 'bg-teal-50/85 border-[#0f766e] text-[#0f172a]'
                   : 'bg-transparent border-transparent text-[#334155] hover:bg-[#f8fafc] hover:border-[#e2e8f0]'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className={isActive ? 'text-[#0f766e]' : 'text-[#64748b]'}>
-                    {DEVICE_ICONS[mod.id]}
+                  <span
+                    className={
+                      isActive
+                        ? modIsPhysio
+                          ? 'text-[#4338ca]'
+                          : 'text-[#0f766e]'
+                        : 'text-[#64748b]'
+                    }
+                  >
+                    {MODULE_ICONS[mod.id]}
                   </span>
                   <span className="text-xs font-semibold truncate">{mod.shortName}</span>
                 </div>
-                {modAnswered > 0 && (
+                {modAnswered > 0 ? (
                   <span
                     className={`font-mono text-[10px] px-1.5 py-0.5 rounded border shrink-0 ${
                       modCorrect === mod.quiz.length
-                        ? 'bg-teal-100 text-[#0f766e] border-teal-300'
+                        ? modIsPhysio
+                          ? 'bg-indigo-100 text-[#4338ca] border-indigo-300'
+                          : 'bg-teal-100 text-[#0f766e] border-teal-300'
                         : 'bg-[#f1f5f9] text-[#475569] border-[#cbd5e1]'
                     }`}
                   >
                     {modCorrect}/{mod.quiz.length}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-0.5 text-[10px] text-[#64748b] shrink-0">
+                    <Layers className="w-3 h-3" />
+                    {mod.plates.length}
                   </span>
                 )}
               </div>
@@ -217,6 +408,24 @@ export function App() {
             </button>
           );
         })}
+
+        {activeDiscipline === 'physio' && (
+          <div className="mt-3 mx-0.5 rounded-lg bg-indigo-50/60 border border-indigo-200/80 p-3 space-y-1.5">
+            <div className="text-[11px] font-semibold text-[#3730a3]">
+              Physio Visual Tester
+            </div>
+            <p className="text-[11px] text-[#475569] leading-relaxed">
+              Uses 3 high-resolution anatomical &amp; rehab plates with zoom-locked landmarks and an animated guided tour instead of blocky 3D meshes.
+            </p>
+            <button
+              type="button"
+              onClick={() => handleSwitchDiscipline('nursing')}
+              className="text-[11px] font-semibold text-[#4338ca] hover:underline cursor-pointer"
+            >
+              View 5 upgraded Nursing modules →
+            </button>
+          </div>
+        )}
       </nav>
 
       {/* Footer Quick Compare + Overall Quiz Progress */}
@@ -229,25 +438,33 @@ export function App() {
           }}
           className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md border border-[#cbd5e1] bg-white hover:bg-[#f1f5f9] text-xs font-semibold text-[#0f172a] transition-colors cursor-pointer"
         >
-          <GitCompare className="w-3.5 h-3.5 text-[#0f766e]" />
-          Compare All 5 Devices
+          <GitCompare
+            className={`w-3.5 h-3.5 ${isPhysio ? 'text-[#4f46e5]' : 'text-[#0f766e]'}`}
+          />
+          Compare All 6 Modules
         </button>
 
         <div className="px-1">
           <div className="flex items-center justify-between text-[11px] text-[#475569] mb-1">
             <span>Clinical Check Progress</span>
-            <span className="font-mono font-semibold text-[#0f766e]">
+            <span
+              className={`font-mono font-semibold ${
+                isPhysio ? 'text-[#4338ca]' : 'text-[#0f766e]'
+              }`}
+            >
               {totalCorrect}/{totalQuestions}
             </span>
           </div>
           <div className="h-1.5 bg-[#e2e8f0] rounded-full overflow-hidden">
             <div
-              className="h-full bg-[#0f766e] transition-all duration-200"
+              className={`h-full transition-all duration-200 ${
+                isPhysio ? 'bg-[#4f46e5]' : 'bg-[#0f766e]'
+              }`}
               style={{ width: `${Math.round((totalCorrect / totalQuestions) * 100)}%` }}
             />
           </div>
           <p className="text-[10px] text-[#64748b] mt-2 leading-snug">
-            Educational reference only. Always verify local hospital clinical guidelines before procedures.
+            Educational reference only. Verify local hospital &amp; clinical practice guidelines before patient care.
           </p>
         </div>
       </div>
@@ -258,26 +475,32 @@ export function App() {
     <div className="h-screen w-screen overflow-hidden flex flex-col lg:flex-row bg-[#f1f5f9]">
       {/* Mobile Header Bar */}
       <header className="lg:hidden flex items-center justify-between px-3.5 py-2.5 bg-white border-b border-[#cbd5e1] shrink-0">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={() => setMobileNavOpen(true)}
-            className="p-1.5 rounded-md border border-[#cbd5e1] text-[#0f172a] cursor-pointer"
-            aria-label="Open device selector"
+            className="p-1.5 rounded-md border border-[#cbd5e1] text-[#0f172a] cursor-pointer shrink-0"
+            aria-label="Open module selector"
           >
             <Menu className="w-4 h-4" />
           </button>
-          <div>
-            <div className="text-xs font-bold text-[#0f172a]">{activeDevice.shortName}</div>
-            <div className="text-[10px] text-[#64748b]">{activeDevice.anatomicalRegion}</div>
+          <div className="min-w-0">
+            <div className="text-xs font-bold text-[#0f172a] truncate">
+              {activeModule.shortName}
+            </div>
+            <div className="text-[10px] text-[#64748b] truncate">
+              {isPhysio ? 'Physiotherapy' : 'Nursing'} · {activeModule.anatomicalRegion}
+            </div>
           </div>
         </div>
         <button
           type="button"
           onClick={() => setCompareOpen(true)}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[#cbd5e1] text-xs font-medium text-[#0f172a] bg-[#f8fafc] cursor-pointer"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[#cbd5e1] text-xs font-medium text-[#0f172a] bg-[#f8fafc] cursor-pointer shrink-0"
         >
-          <GitCompare className="w-3.5 h-3.5 text-[#0f766e]" />
+          <GitCompare
+            className={`w-3.5 h-3.5 ${isPhysio ? 'text-[#4f46e5]' : 'text-[#0f766e]'}`}
+          />
           Compare
         </button>
       </header>
@@ -285,7 +508,7 @@ export function App() {
       {/* Mobile Slide-Over Sidebar */}
       {mobileNavOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-64 max-w-[82vw] h-full">{sidebarContent}</div>
+          <div className="w-68 max-w-[84vw] h-full">{sidebarContent}</div>
           <div
             className="flex-1 bg-slate-900/50"
             onClick={() => setMobileNavOpen(false)}
@@ -293,19 +516,19 @@ export function App() {
         </div>
       )}
 
-      {/* Desktop Fixed Left Sidebar (248px) */}
-      <aside className="hidden lg:block w-[248px] shrink-0 h-full">
+      {/* Desktop Fixed Left Sidebar (256px) */}
+      <aside className="hidden lg:block w-[256px] shrink-0 h-full">
         {sidebarContent}
       </aside>
 
-      {/* Main Workspace: 3D Anatomical Viewport + Clinical Study Panel */}
+      {/* Main Workspace: Photorealistic Visual Studio + Clinical Study Panel */}
       <main className="flex-1 flex flex-col lg:flex-row min-w-0 min-h-0 overflow-hidden">
-        {/* Interactive 3D Viewport (~58% width on desktop, top half on mobile) */}
+        {/* Interactive Photorealistic Viewport (~58% width on desktop, top half on mobile) */}
         <section className="h-[48vh] lg:h-full lg:flex-[1.35] min-w-0 min-h-0">
-          <AnatomyViewport
-            device={activeDevice}
-            sim={sim}
-            onUpdateSim={handleUpdateSim}
+          <VisualMediaViewport
+            module={activeModule}
+            activePlateId={activePlateId}
+            onChangePlate={handleChangePlate}
             selectedLandmarkId={selectedLandmarkId}
             highlightedLandmarkIds={highlightedLandmarkIds}
             onSelectLandmark={handleSelectLandmark}
@@ -313,22 +536,30 @@ export function App() {
             onResetView={handleResetView}
             activeStepIndex={activeStepIndex}
             onSelectStep={handleSelectStep}
+            activeScenarioId={activeScenarioId}
+            onSelectScenario={handleSelectScenario}
+            activeCallout={activeCallout}
+            onDismissCallout={() => setActiveCallout(null)}
+            isTourPlaying={isTourPlaying}
+            onToggleTourPlay={handleToggleTourPlay}
           />
         </section>
 
         {/* Clinical Explanation & Interactive Study Panel (~42% width on desktop) */}
         <section className="flex-1 lg:flex-[1] min-w-0 min-h-0 h-full overflow-hidden">
           <ClinicalPanel
-            device={activeDevice}
+            module={activeModule}
             activeTab={activeTab}
             onChangeTab={setActiveTab}
             selectedLandmarkId={selectedLandmarkId}
             onSelectLandmark={(lm) => handleSelectLandmark(lm)}
             activeStepIndex={activeStepIndex}
             onSelectStep={handleSelectStep}
+            isTourPlaying={isTourPlaying}
+            onToggleTourPlay={handleToggleTourPlay}
             quizAnswers={quizAnswers}
             onAnswerQuiz={handleAnswerQuiz}
-            onResetDeviceQuiz={handleResetDeviceQuiz}
+            onResetModuleQuiz={handleResetModuleQuiz}
           />
         </section>
       </main>
@@ -337,7 +568,7 @@ export function App() {
       <QuickCompareModal
         open={compareOpen}
         onClose={() => setCompareOpen(false)}
-        onJumpToDevice={handleSelectDevice}
+        onJumpToModule={handleSelectModule}
       />
     </div>
   );
